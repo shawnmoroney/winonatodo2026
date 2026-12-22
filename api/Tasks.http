@@ -1,0 +1,16 @@
+@baseUrl = http://localhost:5281
+
+### Create a blank task for a user
+POST {{baseUrl}}/api/tasks?userId=demo-user
+
+### Save an existing task
+PUT {{baseUrl}}/api/tasks/todo-1?userId=demo-user
+Content-Type: application/json
+
+{
+  "title": "Review project requirements",
+  "details": "Updated task details"
+}
+
+### Delete an existing task
+DELETE {{baseUrl}}/api/tasks/todo-1?userId=demo-user
