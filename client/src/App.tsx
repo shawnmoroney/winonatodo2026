@@ -1,18 +1,50 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Col, Container, Row } from 'react-bootstrap'
 import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
 
-const initialTodos: Todo[] = [
-  { id: 'todo-1', title: 'Review project requirements', details: '' },
-  { id: 'todo-2', title: 'Prepare a first draft', details: '' },
-  { id: 'todo-3', title: 'Plan the next steps', details: '' },
-]
+const userId = 'demo-user'
 
 function App() {
-  const [todos, setTodos] = useState(initialTodos)
-  const [selectedTodoId, setSelectedTodoId] = useState(initialTodos[0].id)
+  const [todos, setTodos] = useState<Todo[]>([])
+  const [selectedTodoId, setSelectedTodoId] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadTodos() {
+      try {
+        const response = await fetch(
+          `/api/tasks?userId=${encodeURIComponent(userId)}`,
+          { signal: controller.signal },
+        )
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`)
+        }
+
+        const loadedTodos: Todo[] = await response.json()
+        setTodos(loadedTodos)
+        setSelectedTodoId(loadedTodos[0]?.id ?? '')
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return
+        }
+        setLoadError(
+          error instanceof Error ? error.message : 'An unknown error occurred',
+        )
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    void loadTodos()
+    return () => controller.abort()
+  }, [])
 
   const selectedTodo = todos.find((todo) => todo.id === selectedTodoId)
 
@@ -81,6 +113,8 @@ function App() {
             onSelectTodo={setSelectedTodoId}
             onReorderTodos={reorderTodos}
           />
+          {isLoading && <p role="status">Loading tasks...</p>}
+          {loadError && <p role="alert">Unable to load tasks: {loadError}</p>}
         </Col>
 
         <Col xs={12} md={9} lg={10} className="task-editor">
