@@ -6,3 +6,8 @@ public sealed record UpdateTaskRequest
 
     public required string Details { get; init; }
 }
+
+public sealed record ReorderChildrenRequest
+{
+    public required string[] ChildIds { get; init; }
+}

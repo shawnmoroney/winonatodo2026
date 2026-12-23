@@ -12,6 +12,7 @@ export type Todo = {
   title: string
   details: string
   children: ChildTodo[]
+  isClosed: boolean
 }
 
 type DropTarget = {
@@ -27,8 +28,6 @@ type ContextMenu = {
 
 type TaskListProps = {
   todos: Todo[]
-  closedTodos: Todo[]
-  closedTodosError: string | null
   selectedTodoId: string
   onAddTodo: () => void
   onSelectTodo: (todoId: string) => void
@@ -43,15 +42,11 @@ type TaskListProps = {
   closingTodoIds: Set<string>
 }
 
-function getDropPosition(clientY: number, bounds: DOMRect) {
-  const edgeSize = bounds.height / 8
-  if (clientY < bounds.top + edgeSize) {
-    return 'before'
-  }
-  if (clientY > bounds.bottom - edgeSize) {
-    return 'after'
-  }
-  return null
+function getDropPosition(
+  clientY: number,
+  bounds: DOMRect,
+): DropTarget['position'] {
+  return clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
 }
 
 function getListDropTarget(
@@ -77,8 +72,6 @@ function getListDropTarget(
 
 export function TaskList({
   todos,
-  closedTodos,
-  closedTodosError,
   selectedTodoId,
   onAddTodo,
   onSelectTodo,
@@ -94,6 +87,8 @@ export function TaskList({
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
   const contextMenuRef = useRef<HTMLDivElement>(null)
   const suppressClickAfterDrag = useRef(false)
+  const openTodos = todos.filter((todo) => !todo.isClosed)
+  const closedTodos = todos.filter((todo) => todo.isClosed)
 
   useEffect(() => {
     if (!contextMenu) {
@@ -129,7 +124,7 @@ export function TaskList({
         <p className="eyebrow">YOUR WORKSPACE</p>
         <h1>My tasks</h1>
         <p className="task-count">
-          {todos.length} {todos.length === 1 ? 'task' : 'tasks'}
+          {openTodos.length} {openTodos.length === 1 ? 'task' : 'tasks'}
         </p>
       </div>
 
@@ -169,7 +164,7 @@ export function TaskList({
           setDropTarget(null)
         }}
       >
-        {todos.map((todo) => (
+        {openTodos.map((todo) => (
           <ListGroup.Item
             key={todo.id}
             data-todo-id={todo.id}
@@ -291,11 +286,7 @@ export function TaskList({
           className="closed-tasks-content"
           hidden={!isClosedExpanded}
         >
-          {closedTodosError ? (
-            <p className="closed-task-error" role="alert">
-              Unable to load closed tasks: {closedTodosError}
-            </p>
-          ) : closedTodos.length > 0 ? (
+          {closedTodos.length > 0 ? (
             <ListGroup aria-label="Closed tasks">
               {closedTodos.map((todo) => (
                 <ListGroup.Item key={todo.id} className="closed-task-item">

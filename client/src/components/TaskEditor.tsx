@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { DragEvent } from 'react'
 import { Button, Card, Form } from 'react-bootstrap'
 import type { ChildTodo, Todo } from './TaskList'
 
@@ -10,9 +11,19 @@ type TaskEditorProps = {
     field: 'title' | 'details',
     value: string,
   ) => void
+  onDeleteSubtask: (parentTodoId: string, childTodoId: string) => void
+  onAddSubtask: (todoId: string) => void
+  onReorderSubtasks: (
+    todoId: string,
+    draggedId: string,
+    targetId: string,
+    position: 'before' | 'after',
+  ) => void
   onDeleteTodo: (todoId: string) => void
+  deletingChildTodoIds: Set<string>
   isSaving: boolean
   isDeleting: boolean
+  isAddingSubtask: boolean
   taskError: string | null
 }
 
@@ -20,16 +31,58 @@ export function TaskEditor({
   selectedTodo,
   onUpdateTodo,
   onUpdateChildTodo,
+  onDeleteSubtask,
+  onAddSubtask,
+  onReorderSubtasks,
   onDeleteTodo,
+  deletingChildTodoIds,
   isSaving,
   isDeleting,
+  isAddingSubtask,
   taskError,
 }: TaskEditorProps) {
   const [detailsDraft, setDetailsDraft] = useState(selectedTodo?.details ?? '')
+  const [draggedChildTodoId, setDraggedChildTodoId] = useState<string | null>(null)
+  const [childDropTarget, setChildDropTarget] = useState<{
+    id: string
+    position: 'before' | 'after'
+  } | null>(null)
 
   useEffect(() => {
     setDetailsDraft(selectedTodo?.details ?? '')
   }, [selectedTodo?.id])
+
+  useEffect(() => {
+    setDraggedChildTodoId(null)
+    setChildDropTarget(null)
+  }, [selectedTodo?.id])
+
+  function getSubtaskDropPosition(
+    clientY: number,
+    bounds: DOMRect,
+  ): 'before' | 'after' {
+    return clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
+  }
+
+  function getSubtaskListDropTarget(
+    clientY: number,
+    items: HTMLElement[],
+  ): { id: string; position: 'before' | 'after' } | null {
+    for (const item of items) {
+      const bounds = item.getBoundingClientRect()
+      if (clientY < bounds.top) {
+        const childTodoId = item.dataset.childTodoId
+        return childTodoId
+          ? { id: childTodoId, position: 'before' }
+          : null
+      }
+    }
+
+    const lastChildTodoId = items[items.length - 1]?.dataset.childTodoId
+    return lastChildTodoId
+      ? { id: lastChildTodoId, position: 'after' }
+      : null
+  }
 
   return (
     <>
@@ -84,17 +137,127 @@ export function TaskEditor({
                 )}
               </Form>
               <section className="child-todos" aria-labelledby="subtasks-heading">
-                <h2 id="subtasks-heading" className="child-todos-heading">
-                  Subtasks
-                </h2>
+                <div className="child-todos-header">
+                  <h2 id="subtasks-heading" className="child-todos-heading">
+                    Subtasks
+                  </h2>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-primary"
+                    className="add-subtask-button"
+                    disabled={isDeleting || isAddingSubtask}
+                    onClick={() => onAddSubtask(selectedTodo.id)}
+                  >
+                    {isAddingSubtask ? 'Adding...' : 'Add Subtask'}
+                  </Button>
+                </div>
                 {selectedTodo.children.length > 0 ? (
-                  <div className="child-todo-list">
+                  <div
+                    className="child-todo-list"
+                    onDragOver={(event) => {
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      const items = Array.from(
+                        event.currentTarget.querySelectorAll<HTMLElement>(
+                          '[data-child-todo-id]',
+                        ),
+                      )
+                      setChildDropTarget(
+                        getSubtaskListDropTarget(event.clientY, items),
+                      )
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      const draggedId =
+                        draggedChildTodoId ||
+                        event.dataTransfer.getData('text/plain')
+                      const items = Array.from(
+                        event.currentTarget.querySelectorAll<HTMLElement>(
+                          '[data-child-todo-id]',
+                        ),
+                      )
+                      const target = getSubtaskListDropTarget(
+                        event.clientY,
+                        items,
+                      )
+                      if (draggedId && target) {
+                        onReorderSubtasks(
+                          selectedTodo.id,
+                          draggedId,
+                          target.id,
+                          target.position,
+                        )
+                      }
+                      setDraggedChildTodoId(null)
+                      setChildDropTarget(null)
+                    }}
+                  >
                     {selectedTodo.children.map((childTodo) => (
                       <ChildTodoFields
                         key={childTodo.id}
                         childTodo={childTodo}
                         disabled={isDeleting}
+                        isDeleting={deletingChildTodoIds.has(childTodo.id)}
                         onUpdate={onUpdateChildTodo}
+                        onDelete={() =>
+                          onDeleteSubtask(selectedTodo.id, childTodo.id)
+                        }
+                        isDragging={draggedChildTodoId === childTodo.id}
+                        dropPosition={
+                          childDropTarget?.id === childTodo.id
+                            ? childDropTarget.position
+                            : null
+                        }
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = 'move'
+                          event.dataTransfer.setData(
+                            'text/plain',
+                            childTodo.id,
+                          )
+                          setDraggedChildTodoId(childTodo.id)
+                        }}
+                        onDragEnd={() => {
+                          setDraggedChildTodoId(null)
+                          setChildDropTarget(null)
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          const draggedId =
+                            draggedChildTodoId ||
+                            event.dataTransfer.getData('text/plain')
+                          const bounds =
+                            event.currentTarget.getBoundingClientRect()
+                          const position = getSubtaskDropPosition(
+                            event.clientY,
+                            bounds,
+                          )
+                          if (draggedId) {
+                            onReorderSubtasks(
+                              selectedTodo.id,
+                              draggedId,
+                              childTodo.id,
+                              position,
+                            )
+                          }
+                          setDraggedChildTodoId(null)
+                          setChildDropTarget(null)
+                        }}
+                        onDragOver={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          event.dataTransfer.dropEffect = 'move'
+                          const bounds =
+                            event.currentTarget.getBoundingClientRect()
+                          setChildDropTarget({
+                            id: childTodo.id,
+                            position: getSubtaskDropPosition(
+                              event.clientY,
+                              bounds,
+                            ),
+                          })
+                        }}
                       />
                     ))}
                   </div>
@@ -115,13 +278,29 @@ export function TaskEditor({
 type ChildTodoFieldsProps = {
   childTodo: ChildTodo
   disabled: boolean
+  isDeleting: boolean
   onUpdate: TaskEditorProps['onUpdateChildTodo']
+  onDelete: () => void
+  isDragging: boolean
+  dropPosition: 'before' | 'after' | null
+  onDragStart: (event: DragEvent<HTMLDivElement>) => void
+  onDragEnd: () => void
+  onDragOver: (event: DragEvent<HTMLDivElement>) => void
+  onDrop: (event: DragEvent<HTMLDivElement>) => void
 }
 
 function ChildTodoFields({
   childTodo,
   disabled,
+  isDeleting,
   onUpdate,
+  onDelete,
+  isDragging,
+  dropPosition,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDrop,
 }: ChildTodoFieldsProps) {
   const [detailsDraft, setDetailsDraft] = useState(childTodo.details)
 
@@ -130,26 +309,70 @@ function ChildTodoFields({
   }, [childTodo.id])
 
   return (
-    <div className="child-todo-item">
-      <h3 className="child-item-title">
-        <InlineTitle
-          value={childTodo.title}
-          disabled={disabled}
-          displayClassName="child-title-display"
-          inputClassName="title-input child-title-input"
-          placeholder="Untitled subtask"
-          editLabel="subtask title"
-          onSave={(value) => onUpdate(childTodo.id, 'title', value)}
-        />
-      </h3>
+    <div
+      data-child-todo-id={childTodo.id}
+      draggable
+      className={[
+        'child-todo-item',
+        isDragging ? 'is-dragging' : '',
+        dropPosition ? `drop-${dropPosition}` : '',
+      ].filter(Boolean).join(' ')}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      <div className="child-drag-handle" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, index) => (
+          <span className="child-drag-dot" key={index} />
+        ))}
+      </div>
+      <div className="child-item-heading">
+        <h3 className="child-item-title">
+          <InlineTitle
+            value={childTodo.title}
+            disabled={disabled || isDeleting}
+            displayClassName="child-title-display"
+            inputClassName="title-input child-title-input"
+            placeholder="Untitled subtask"
+            editLabel="subtask title"
+            onSave={(value) => onUpdate(childTodo.id, 'title', value)}
+          />
+        </h3>
+        <Button
+          type="button"
+          variant="link"
+          className="delete-subtask-button"
+          aria-label={`Delete subtask ${childTodo.title || 'Untitled subtask'}`}
+          disabled={disabled || isDeleting}
+          onClick={onDelete}
+        >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="1.5"
+          >
+            <path d="M2.5 4h11M6 4V2.5h4V4m2.5 0-.65 9.5h-7.7L3.5 4m2.75 2.5v4.5m3.5-4.5v4.5" />
+          </svg>
+        </Button>
+      </div>
       <Form.Group controlId={`child-todo-details-${childTodo.id}`}>
         <Form.Control
           as="textarea"
           className="details-input child-details-input"
-          rows={3}
+          rows={2}
+          draggable={false}
           value={detailsDraft}
-          disabled={disabled}
+          disabled={disabled || isDeleting}
           aria-label="Subtask details"
+          onDragStart={(event) => event.stopPropagation()}
           onChange={(event) => setDetailsDraft(event.target.value)}
           onBlur={() => {
             if (detailsDraft !== childTodo.details) {
@@ -194,9 +417,11 @@ function InlineTitle({
       <button
         type="button"
         className={`inline-title-display ${displayClassName}`}
+        draggable={false}
         disabled={disabled}
         aria-label={`${value || placeholder} (edit ${editLabel})`}
         onClick={() => setIsEditing(true)}
+        onDragStart={(event) => event.stopPropagation()}
       >
         {value || placeholder}
       </button>
@@ -209,9 +434,11 @@ function InlineTitle({
       type="text"
       className={`inline-title-input ${inputClassName}`}
       value={draft}
+      draggable={false}
       disabled={disabled}
       aria-label={editLabel}
       placeholder={placeholder}
+      onDragStart={(event) => event.stopPropagation()}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => {
         setIsEditing(false)

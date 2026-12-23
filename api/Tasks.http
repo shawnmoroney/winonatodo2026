@@ -5,6 +5,9 @@
 ### Create a blank task for a user
 POST {{baseUrl}}/api/tasks?userId=demo-user
 
+### List all tasks, including closed tasks
+GET {{baseUrl}}/api/tasks?userId=demo-user
+
 ### Save an existing task
 PUT {{baseUrl}}/api/tasks/todo-1?userId=demo-user
 Content-Type: application/json
@@ -38,7 +41,7 @@ DELETE {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
 ### Close a task
 POST {{baseUrl}}/api/tasks/todo-1/close?userId=demo-user
 
-### Get closed tasks (most recently closed first)
+### Get closed tasks only (compatibility filter)
 GET {{baseUrl}}/api/tasks/closed?userId=demo-user
 
 ### Delete an existing task
