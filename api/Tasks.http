@@ -12,5 +12,11 @@ Content-Type: application/json
   "details": "Updated task details"
 }
 
+### Close a task
+POST {{baseUrl}}/api/tasks/todo-1/close?userId=demo-user
+
+### Get closed tasks (most recently closed first)
+GET {{baseUrl}}/api/tasks/closed?userId=demo-user
+
 ### Delete an existing task
 DELETE {{baseUrl}}/api/tasks/todo-1?userId=demo-user

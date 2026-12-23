@@ -5,7 +5,6 @@ import type { Todo } from './TaskList'
 type TaskEditorProps = {
   selectedTodo: Todo | undefined
   onUpdateTodo: (field: 'title' | 'details', value: string) => void
-  onAddTodo: () => void
   onDeleteTodo: (todoId: string) => void
   isSaving: boolean
   isDeleting: boolean
@@ -15,7 +14,6 @@ type TaskEditorProps = {
 export function TaskEditor({
   selectedTodo,
   onUpdateTodo,
-  onAddTodo,
   onDeleteTodo,
   isSaving,
   isDeleting,
@@ -31,21 +29,10 @@ export function TaskEditor({
 
   return (
     <>
-      <header className="workspace-header">
-        <div>
-          <p className="eyebrow">TASK WORKSPACE</p>
-          <h2>Make room for what matters.</h2>
-          <p className="workspace-subtitle">
-            Select a task to update its title and details.
-          </p>
-        </div>
-      </header>
-
       {selectedTodo ? (
         <Card className="task-details-card">
           <Card.Body>
             <div className="task-details-heading">
-              <p className="eyebrow">TASK DETAILS</p>
               <Button
                 variant="outline-danger"
                 disabled={isDeleting}
@@ -86,9 +73,6 @@ export function TaskEditor({
                   onBlur={() => onUpdateTodo('details', detailsDraft)}
                   placeholder="Add notes, steps, or anything else you want to remember..."
                 />
-                <Form.Text className="details-hint">
-                  Add any context or next steps for this task.
-                </Form.Text>
               </Form.Group>
               {(isSaving || taskError) && (
                 <p
@@ -104,13 +88,7 @@ export function TaskEditor({
           </Card.Body>
         </Card>
       ) : (
-        <div className="empty-selection">
-          <h3>No task selected</h3>
-          <p>Add a task or select one from the list to get started.</p>
-          <Button className="add-task-button" onClick={onAddTodo}>
-            Add your first task
-          </Button>
-        </div>
+        null
       )}
     </>
   )

@@ -3,19 +3,29 @@ import { Col, Container, Row } from 'react-bootstrap'
 import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
-import { createTask, deleteTask, updateTask } from './services/tasksApi'
+import {
+  closeTask,
+  createTask,
+  deleteTask,
+  getClosedTasks,
+  updateTask,
+} from './services/tasksApi'
 
 const userId = 'demo-user'
 
 function App() {
   const [todos, setTodos] = useState<Todo[]>([])
+  const [closedTodos, setClosedTodos] = useState<Todo[]>([])
+  const [closedTodosError, setClosedTodosError] = useState<string | null>(null)
   const [selectedTodoId, setSelectedTodoId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [savingTodoIds, setSavingTodoIds] = useState<Set<string>>(new Set())
   const [taskError, setTaskError] = useState<string | null>(null)
   const [deletingTodoIds, setDeletingTodoIds] = useState<Set<string>>(new Set())
+  const [closingTodoIds, setClosingTodoIds] = useState<Set<string>>(new Set())
   const deletingTodoIdsRef = useRef(new Set<string>())
+  const closingTodoIdsRef = useRef(new Set<string>())
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
@@ -48,7 +58,21 @@ function App() {
       }
     }
 
+    async function loadClosedTodos() {
+      try {
+        setClosedTodos(await getClosedTasks(controller.signal))
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return
+        }
+        setClosedTodosError(
+          error instanceof Error ? error.message : 'An unknown error occurred',
+        )
+      }
+    }
+
     void loadTodos()
+    void loadClosedTodos()
     return () => controller.abort()
   }, [])
 
@@ -111,7 +135,10 @@ function App() {
   }
 
   async function removeTodo(todoId: string) {
-    if (deletingTodoIdsRef.current.has(todoId)) {
+    if (
+      deletingTodoIdsRef.current.has(todoId) ||
+      closingTodoIdsRef.current.has(todoId)
+    ) {
       return
     }
 
@@ -148,6 +175,53 @@ function App() {
     } finally {
       deletingTodoIdsRef.current.delete(todoId)
       setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
+    }
+  }
+
+  async function closeTodo(todoId: string) {
+    if (
+      closingTodoIdsRef.current.has(todoId) ||
+      deletingTodoIdsRef.current.has(todoId)
+    ) {
+      return
+    }
+
+    const closedTodo = todos.find((todo) => todo.id === todoId)
+    if (!closedTodo) {
+      return
+    }
+
+    closingTodoIdsRef.current.add(todoId)
+    setClosingTodoIds(new Set(closingTodoIdsRef.current))
+    setTaskError(null)
+
+    try {
+      await saveQueueRef.current
+      await closeTask(todoId)
+
+      const closedIndex = todos.findIndex((todo) => todo.id === todoId)
+      const remainingTodos = todos.filter((todo) => todo.id !== todoId)
+      const fallbackTodoId =
+        remainingTodos[Math.min(closedIndex, remainingTodos.length - 1)]?.id ??
+        ''
+
+      setTodos((currentTodos) =>
+        currentTodos.filter((todo) => todo.id !== todoId),
+      )
+      setClosedTodos((currentTodos) => [
+        closedTodo,
+        ...currentTodos.filter((todo) => todo.id !== todoId),
+      ])
+      setSelectedTodoId((currentId) =>
+        currentId === todoId ? fallbackTodoId : currentId,
+      )
+    } catch (error) {
+      setTaskError(
+        error instanceof Error ? error.message : 'An unknown error occurred',
+      )
+    } finally {
+      closingTodoIdsRef.current.delete(todoId)
+      setClosingTodoIds(new Set(closingTodoIdsRef.current))
     }
   }
 
@@ -192,12 +266,16 @@ function App() {
         <Col xs={12} md={3} lg={2} className="task-sidebar">
           <TaskList
             todos={todos}
+            closedTodos={closedTodos}
+            closedTodosError={closedTodosError}
             selectedTodoId={selectedTodoId}
             onAddTodo={addTodo}
             onSelectTodo={setSelectedTodoId}
             onReorderTodos={reorderTodos}
+            onCloseTodo={closeTodo}
             onDeleteTodo={removeTodo}
             deletingTodoIds={deletingTodoIds}
+            closingTodoIds={closingTodoIds}
           />
           {isLoading && <p role="status">Loading tasks...</p>}
           {loadError && <p role="alert">Unable to load tasks: {loadError}</p>}
@@ -207,7 +285,6 @@ function App() {
           <TaskEditor
             selectedTodo={selectedTodo}
             onUpdateTodo={updateSelectedTodo}
-            onAddTodo={addTodo}
             onDeleteTodo={removeTodo}
             isSaving={selectedTodo ? savingTodoIds.has(selectedTodo.id) : false}
             isDeleting={

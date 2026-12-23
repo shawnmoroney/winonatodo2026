@@ -2,6 +2,19 @@ import type { Todo } from '../components/TaskList'
 
 const userId = 'demo-user'
 
+export async function getClosedTasks(signal: AbortSignal): Promise<Todo[]> {
+  const response = await fetch(
+    `/api/tasks/closed?userId=${encodeURIComponent(userId)}`,
+    { signal },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
 export async function createTask(): Promise<Todo> {
   const response = await fetch(
     `/api/tasks?userId=${encodeURIComponent(userId)}`,
@@ -13,6 +26,17 @@ export async function createTask(): Promise<Todo> {
   }
 
   return response.json()
+}
+
+export async function closeTask(taskId: string): Promise<void> {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(taskId)}/close?userId=${encodeURIComponent(userId)}`,
+    { method: 'POST' },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
 }
 
 export async function deleteTask(taskId: string): Promise<void> {

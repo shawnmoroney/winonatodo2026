@@ -20,6 +20,8 @@ type ContextMenu = {
 
 type TaskListProps = {
   todos: Todo[]
+  closedTodos: Todo[]
+  closedTodosError: string | null
   selectedTodoId: string
   onAddTodo: () => void
   onSelectTodo: (todoId: string) => void
@@ -28,8 +30,10 @@ type TaskListProps = {
     targetId: string,
     position: 'before' | 'after',
   ) => void
+  onCloseTodo: (todoId: string) => void
   onDeleteTodo: (todoId: string) => void
   deletingTodoIds: Set<string>
+  closingTodoIds: Set<string>
 }
 
 function getDropPosition(clientY: number, bounds: DOMRect) {
@@ -66,13 +70,18 @@ function getListDropTarget(
 
 export function TaskList({
   todos,
+  closedTodos,
+  closedTodosError,
   selectedTodoId,
   onAddTodo,
   onSelectTodo,
   onReorderTodos,
+  onCloseTodo,
   onDeleteTodo,
   deletingTodoIds,
+  closingTodoIds,
 }: TaskListProps) {
+  const [isClosedExpanded, setIsClosedExpanded] = useState(false)
   const [draggedTodoId, setDraggedTodoId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
@@ -157,12 +166,8 @@ export function TaskList({
           <ListGroup.Item
             key={todo.id}
             data-todo-id={todo.id}
-            as="button"
-            type="button"
-            action
             active={todo.id === selectedTodoId}
             draggable
-            aria-label={`${todo.title || 'Untitled task'}, select or drag to reorder`}
             className={[
               'task-list-item',
               draggedTodoId === todo.id ? 'is-dragging' : '',
@@ -170,13 +175,6 @@ export function TaskList({
                 ? `drop-${dropTarget.position}`
                 : '',
             ].filter(Boolean).join(' ')}
-            onClick={() => {
-              if (suppressClickAfterDrag.current) {
-                suppressClickAfterDrag.current = false
-                return
-              }
-              onSelectTodo(todo.id)
-            }}
             onContextMenu={(event) => {
               event.preventDefault()
               setContextMenu({
@@ -234,12 +232,75 @@ export function TaskList({
               <circle cx="3" cy="17" r="1.25" />
               <circle cx="9" cy="17" r="1.25" />
             </svg>
-            <span className="task-list-title">
-              {todo.title || 'Untitled task'}
-            </span>
+            <input
+              className="task-close-checkbox"
+              type="checkbox"
+              aria-label={`Close ${todo.title || 'Untitled task'}`}
+              checked={closingTodoIds.has(todo.id)}
+              disabled={
+                closingTodoIds.has(todo.id) || deletingTodoIds.has(todo.id)
+              }
+              draggable={false}
+              onChange={() => onCloseTodo(todo.id)}
+              onDragStart={(event) => event.stopPropagation()}
+            />
+            <button
+              className="task-select-button"
+              type="button"
+              aria-label={`${todo.title || 'Untitled task'}, select or drag to reorder`}
+              aria-pressed={todo.id === selectedTodoId}
+              onClick={() => {
+                if (suppressClickAfterDrag.current) {
+                  suppressClickAfterDrag.current = false
+                  return
+                }
+                onSelectTodo(todo.id)
+              }}
+            >
+              <span className="task-list-title">
+                {todo.title || 'Untitled task'}
+              </span>
+            </button>
           </ListGroup.Item>
         ))}
       </ListGroup>
+
+      <section
+        className={`closed-tasks${isClosedExpanded ? ' is-expanded' : ''}`}
+      >
+        <button
+          type="button"
+          className="closed-tasks-toggle"
+          aria-expanded={isClosedExpanded}
+          aria-controls="closed-task-items"
+          onClick={() => setIsClosedExpanded((expanded) => !expanded)}
+        >
+          <span aria-hidden="true">{isClosedExpanded ? '−' : '+'}</span>
+          <span>Closed</span>
+          <span className="closed-task-count">{closedTodos.length}</span>
+        </button>
+        <div
+          id="closed-task-items"
+          className="closed-tasks-content"
+          hidden={!isClosedExpanded}
+        >
+          {closedTodosError ? (
+            <p className="closed-task-error" role="alert">
+              Unable to load closed tasks: {closedTodosError}
+            </p>
+          ) : closedTodos.length > 0 ? (
+            <ListGroup aria-label="Closed tasks">
+              {closedTodos.map((todo) => (
+                <ListGroup.Item key={todo.id} className="closed-task-item">
+                  {todo.title || 'Untitled task'}
+                </ListGroup.Item>
+              ))}
+            </ListGroup>
+          ) : (
+            <p className="empty-closed-tasks">No closed tasks.</p>
+          )}
+        </div>
+      </section>
 
       {contextMenu && (
         <div
@@ -253,7 +314,10 @@ export function TaskList({
             variant="link"
             className="task-context-menu-item"
             role="menuitem"
-            disabled={deletingTodoIds.has(contextMenu.todoId)}
+            disabled={
+              deletingTodoIds.has(contextMenu.todoId) ||
+              closingTodoIds.has(contextMenu.todoId)
+            }
             onClick={() => {
               const { todoId } = contextMenu
               setContextMenu(null)
@@ -265,7 +329,6 @@ export function TaskList({
         </div>
       )}
 
-      <p className="sidebar-hint">Drag a task to change its position.</p>
     </>
   )
 }
