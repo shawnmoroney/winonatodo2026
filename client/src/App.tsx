@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Col, Container, Row } from 'react-bootstrap'
+import { Button, Col, Container, Modal, Row } from 'react-bootstrap'
 import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
@@ -17,6 +17,15 @@ import {
 
 const userId = 'demo-user'
 
+type DeleteConfirmation =
+  | { kind: 'task'; todoId: string; title: string }
+  | {
+      kind: 'subtask'
+      parentTodoId: string
+      childTodoId: string
+      title: string
+    }
+
 function App() {
   const [todos, setTodos] = useState<Todo[]>([])
   const [selectedTodoId, setSelectedTodoId] = useState('')
@@ -25,6 +34,9 @@ function App() {
   const [savingTodoIds, setSavingTodoIds] = useState<Set<string>>(new Set())
   const [taskError, setTaskError] = useState<string | null>(null)
   const [closedTaskMessage, setClosedTaskMessage] = useState<string | null>(null)
+  const [deleteConfirmation, setDeleteConfirmation] =
+    useState<DeleteConfirmation | null>(null)
+  const [isDeletingConfirmation, setIsDeletingConfirmation] = useState(false)
   const [deletingTodoIds, setDeletingTodoIds] = useState<Set<string>>(new Set())
   const [deletingChildTodoIds, setDeletingChildTodoIds] = useState<Set<string>>(
     new Set(),
@@ -214,7 +226,7 @@ function App() {
     }
   }
 
-  async function removeTodo(todoId: string) {
+  function removeTodo(todoId: string) {
     if (
       deletingTodoIdsRef.current.has(todoId) ||
       closingTodoIdsRef.current.has(todoId)
@@ -222,43 +234,19 @@ function App() {
       return
     }
 
-    const todoTitle =
-      todos.find((todo) => todo.id === todoId)?.title || 'Untitled task'
-    if (!window.confirm(`Delete "${todoTitle}"? This action cannot be undone.`)) {
+    const todo = todos.find((item) => item.id === todoId)
+    if (!todo || todo.isClosed) {
       return
     }
 
-    deletingTodoIdsRef.current.add(todoId)
-    setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
-    setTaskError(null)
-
-    try {
-      await saveQueueRef.current
-      await deleteTask(todoId)
-
-      const deletedIndex = todos.findIndex((todo) => todo.id === todoId)
-      const remainingTodos = todos.filter((todo) => todo.id !== todoId)
-      const fallbackTodoId =
-        remainingTodos[Math.min(deletedIndex, remainingTodos.length - 1)]?.id ??
-        ''
-
-      setTodos((currentTodos) =>
-        currentTodos.filter((todo) => todo.id !== todoId),
-      )
-      setSelectedTodoId((currentId) =>
-        currentId === todoId ? fallbackTodoId : currentId,
-      )
-    } catch (error) {
-      setTaskError(
-        error instanceof Error ? error.message : 'An unknown error occurred',
-      )
-    } finally {
-      deletingTodoIdsRef.current.delete(todoId)
-      setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
-    }
+    setDeleteConfirmation({
+      kind: 'task',
+      todoId,
+      title: todo.title || 'Untitled task',
+    })
   }
 
-  async function removeSubtask(parentTodoId: string, childTodoId: string) {
+  function removeSubtask(parentTodoId: string, childTodoId: string) {
     if (
       deletingChildTodoIdsRef.current.has(childTodoId) ||
       closingChildTodoIdsRef.current.has(childTodoId) ||
@@ -271,41 +259,114 @@ function App() {
     const childTodo = parentTodo?.children.find(
       (child) => child.id === childTodoId,
     )
-    if (!parentTodo || !childTodo) {
+    if (!parentTodo || parentTodo.isClosed || !childTodo || childTodo.isClosed) {
       return
     }
 
-    const childTitle = childTodo.title || 'Untitled subtask'
-    if (!window.confirm(`Delete "${childTitle}"? This action cannot be undone.`)) {
+    setDeleteConfirmation({
+      kind: 'subtask',
+      parentTodoId,
+      childTodoId,
+      title: childTodo.title || 'Untitled subtask',
+    })
+  }
+
+  async function confirmDelete() {
+    if (!deleteConfirmation || isDeletingConfirmation) {
       return
     }
 
-    deletingChildTodoIdsRef.current.add(childTodoId)
-    setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
+    const confirmation = deleteConfirmation
+    if (confirmation.kind === 'task') {
+      if (
+        deletingTodoIdsRef.current.has(confirmation.todoId) ||
+        closingTodoIdsRef.current.has(confirmation.todoId)
+      ) {
+        setDeleteConfirmation(null)
+        return
+      }
+
+      deletingTodoIdsRef.current.add(confirmation.todoId)
+      setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
+    } else {
+      if (
+        deletingChildTodoIdsRef.current.has(confirmation.childTodoId) ||
+        closingChildTodoIdsRef.current.has(confirmation.childTodoId) ||
+        deletingTodoIdsRef.current.has(confirmation.parentTodoId) ||
+        closingTodoIdsRef.current.has(confirmation.parentTodoId)
+      ) {
+        setDeleteConfirmation(null)
+        return
+      }
+
+      deletingChildTodoIdsRef.current.add(confirmation.childTodoId)
+      setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
+    }
+
+    setIsDeletingConfirmation(true)
     setTaskError(null)
 
     try {
       await saveQueueRef.current
-      await deleteChildTask(parentTodoId, childTodoId)
-      setTodos((currentTodos) =>
-        currentTodos.map((todo) =>
-          todo.id === parentTodoId
-            ? {
-                ...todo,
-                children: todo.children.filter(
-                  (child) => child.id !== childTodoId,
-                ),
-              }
-            : todo,
-        ),
-      )
+
+      if (confirmation.kind === 'task') {
+        await deleteTask(confirmation.todoId)
+
+        const deletedIndex = todos.findIndex(
+          (todo) => todo.id === confirmation.todoId,
+        )
+        const remainingTodos = todos.filter(
+          (todo) => todo.id !== confirmation.todoId,
+        )
+        const fallbackTodoId =
+          remainingTodos[
+            Math.min(deletedIndex, remainingTodos.length - 1)
+          ]?.id ?? ''
+
+        setTodos((currentTodos) =>
+          currentTodos.filter((todo) => todo.id !== confirmation.todoId),
+        )
+        setSelectedTodoId((currentId) =>
+          currentId === confirmation.todoId ? fallbackTodoId : currentId,
+        )
+      } else {
+        await deleteChildTask(
+          confirmation.parentTodoId,
+          confirmation.childTodoId,
+        )
+        setTodos((currentTodos) =>
+          currentTodos.map((todo) =>
+            todo.id === confirmation.parentTodoId
+              ? {
+                  ...todo,
+                  children: todo.children.filter(
+                    (child) => child.id !== confirmation.childTodoId,
+                  ),
+                }
+              : todo,
+          ),
+        )
+      }
     } catch (error) {
       setTaskError(
         error instanceof Error ? error.message : 'An unknown error occurred',
       )
     } finally {
-      deletingChildTodoIdsRef.current.delete(childTodoId)
-      setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
+      if (confirmation.kind === 'task') {
+        deletingTodoIdsRef.current.delete(confirmation.todoId)
+        setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
+      } else {
+        deletingChildTodoIdsRef.current.delete(confirmation.childTodoId)
+        setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
+      }
+      setDeleteConfirmation(null)
+      setIsDeletingConfirmation(false)
+    }
+  }
+
+  function cancelDelete() {
+    if (!isDeletingConfirmation) {
+      setDeleteConfirmation(null)
     }
   }
 
@@ -557,6 +618,44 @@ function App() {
           />
         </Col>
       </Row>
+      {deleteConfirmation && (
+        <Modal
+          show
+          onHide={cancelDelete}
+          centered
+          backdrop={isDeletingConfirmation ? 'static' : true}
+          keyboard={!isDeletingConfirmation}
+          className="delete-confirmation-modal"
+          aria-labelledby="delete-confirmation-title"
+        >
+          <Modal.Header closeButton={!isDeletingConfirmation}>
+            <Modal.Title id="delete-confirmation-title">
+              Delete {deleteConfirmation.kind === 'subtask' ? 'subtask' : 'task'}?
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            <p className="mb-0">
+              Delete "{deleteConfirmation.title}"? This action cannot be undone.
+            </p>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button
+              variant="outline-secondary"
+              disabled={isDeletingConfirmation}
+              onClick={cancelDelete}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={isDeletingConfirmation}
+              onClick={confirmDelete}
+            >
+              {isDeletingConfirmation ? 'Deleting...' : 'Delete'}
+            </Button>
+          </Modal.Footer>
+        </Modal>
+      )}
     </Container>
   )
 }

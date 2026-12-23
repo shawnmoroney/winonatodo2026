@@ -302,10 +302,10 @@ export function TaskEditor({
                             className="closed-task-item"
                             key={childTodo.id}
                           >
-                            <span className="closed-subtask-dash" aria-hidden="true">
+                            <span className="closed-item-dash" aria-hidden="true">
                               -
                             </span>
-                            <span className="closed-subtask-title">
+                            <span className="closed-item-title">
                               {childTodo.title || 'Untitled subtask'}
                             </span>
                           </ListGroup.Item>

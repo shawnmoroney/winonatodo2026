@@ -71,6 +71,18 @@ function getListDropTarget(
   return lastTodoId ? { id: lastTodoId, position: 'after' } : null
 }
 
+function getSubtaskProgress(todo: Todo) {
+  const total = todo.children.length
+  if (total === 0) {
+    return null
+  }
+
+  const completed = todo.children.filter((child) => child.isClosed).length
+  const description = `${completed} ${completed === 1 ? 'subtask is' : 'subtasks are'} complete out of ${total}.`
+
+  return { completed, total, description }
+}
+
 export function TaskList({
   todos,
   selectedTodoId,
@@ -165,107 +177,148 @@ export function TaskList({
           setDropTarget(null)
         }}
       >
-        {openTodos.map((todo) => (
-          <ListGroup.Item
-            key={todo.id}
-            data-todo-id={todo.id}
-            active={todo.id === selectedTodoId}
-            draggable
-            className={[
-              'task-list-item',
-              draggedTodoId === todo.id ? 'is-dragging' : '',
-              dropTarget?.id === todo.id
-                ? `drop-${dropTarget.position}`
-                : '',
-            ].filter(Boolean).join(' ')}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              setContextMenu({
-                todoId: todo.id,
-                left: Math.max(0, Math.min(event.clientX, window.innerWidth - 160)),
-                top: Math.max(0, Math.min(event.clientY, window.innerHeight - 48)),
-              })
-            }}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move'
-              event.dataTransfer.setData('text/plain', todo.id)
-              suppressClickAfterDrag.current = true
-              setDraggedTodoId(todo.id)
-            }}
-            onDragOver={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              event.dataTransfer.dropEffect = 'move'
-              const bounds = event.currentTarget.getBoundingClientRect()
-              const position = getDropPosition(event.clientY, bounds)
-              setDropTarget(position ? { id: todo.id, position } : null)
-            }}
-            onDrop={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              const draggedId =
-                draggedTodoId || event.dataTransfer.getData('text/plain')
-              const bounds = event.currentTarget.getBoundingClientRect()
-              const position = getDropPosition(event.clientY, bounds)
+        {openTodos.map((todo) => {
+          const progress = getSubtaskProgress(todo)
+          const title = todo.title || 'Untitled task'
 
-              if (draggedId && position) {
-                onReorderTodos(draggedId, todo.id, position)
-              }
-              setDraggedTodoId(null)
-              setDropTarget(null)
-            }}
-            onDragEnd={() => {
-              setDraggedTodoId(null)
-              setDropTarget(null)
-              setTimeout(() => {
-                suppressClickAfterDrag.current = false
-              }, 0)
-            }}
-          >
-            <svg
-              className="drag-handle"
-              aria-hidden="true"
-              viewBox="0 0 12 20"
-              fill="currentColor"
-            >
-              <circle cx="3" cy="3" r="1.25" />
-              <circle cx="9" cy="3" r="1.25" />
-              <circle cx="3" cy="10" r="1.25" />
-              <circle cx="9" cy="10" r="1.25" />
-              <circle cx="3" cy="17" r="1.25" />
-              <circle cx="9" cy="17" r="1.25" />
-            </svg>
-            <input
-              className="task-close-checkbox"
-              type="checkbox"
-              aria-label={`Close ${todo.title || 'Untitled task'}`}
-              checked={closingTodoIds.has(todo.id)}
-              disabled={
-                closingTodoIds.has(todo.id) || deletingTodoIds.has(todo.id)
-              }
-              draggable={false}
-              onChange={() => onCloseTodo(todo.id)}
-              onDragStart={(event) => event.stopPropagation()}
-            />
-            <button
-              className="task-select-button"
-              type="button"
-              aria-label={`${todo.title || 'Untitled task'}, select or drag to reorder`}
-              aria-pressed={todo.id === selectedTodoId}
-              onClick={() => {
-                if (suppressClickAfterDrag.current) {
-                  suppressClickAfterDrag.current = false
-                  return
+          return (
+            <ListGroup.Item
+              key={todo.id}
+              data-todo-id={todo.id}
+              active={todo.id === selectedTodoId}
+              draggable
+              className={[
+                'task-list-item',
+                draggedTodoId === todo.id ? 'is-dragging' : '',
+                dropTarget?.id === todo.id
+                  ? `drop-${dropTarget.position}`
+                  : '',
+              ].filter(Boolean).join(' ')}
+              onContextMenu={(event) => {
+                event.preventDefault()
+                setContextMenu({
+                  todoId: todo.id,
+                  left: Math.max(0, Math.min(event.clientX, window.innerWidth - 160)),
+                  top: Math.max(0, Math.min(event.clientY, window.innerHeight - 48)),
+                })
+              }}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('text/plain', todo.id)
+                suppressClickAfterDrag.current = true
+                setDraggedTodoId(todo.id)
+              }}
+              onDragOver={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                event.dataTransfer.dropEffect = 'move'
+                const bounds = event.currentTarget.getBoundingClientRect()
+                const position = getDropPosition(event.clientY, bounds)
+                setDropTarget(position ? { id: todo.id, position } : null)
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                const draggedId =
+                  draggedTodoId || event.dataTransfer.getData('text/plain')
+                const bounds = event.currentTarget.getBoundingClientRect()
+                const position = getDropPosition(event.clientY, bounds)
+
+                if (draggedId && position) {
+                  onReorderTodos(draggedId, todo.id, position)
                 }
-                onSelectTodo(todo.id)
+                setDraggedTodoId(null)
+                setDropTarget(null)
+              }}
+              onDragEnd={() => {
+                setDraggedTodoId(null)
+                setDropTarget(null)
+                setTimeout(() => {
+                  suppressClickAfterDrag.current = false
+                }, 0)
               }}
             >
-              <span className="task-list-title">
-                {todo.title || 'Untitled task'}
-              </span>
-            </button>
-          </ListGroup.Item>
-        ))}
+              <svg
+                className="drag-handle"
+                aria-hidden="true"
+                viewBox="0 0 12 20"
+                fill="currentColor"
+              >
+                <circle cx="3" cy="3" r="1.25" />
+                <circle cx="9" cy="3" r="1.25" />
+                <circle cx="3" cy="10" r="1.25" />
+                <circle cx="9" cy="10" r="1.25" />
+                <circle cx="3" cy="17" r="1.25" />
+                <circle cx="9" cy="17" r="1.25" />
+              </svg>
+              <input
+                className="task-close-checkbox"
+                type="checkbox"
+                aria-label={`Close ${title}`}
+                checked={closingTodoIds.has(todo.id)}
+                disabled={
+                  closingTodoIds.has(todo.id) || deletingTodoIds.has(todo.id)
+                }
+                draggable={false}
+                onChange={() => onCloseTodo(todo.id)}
+                onDragStart={(event) => event.stopPropagation()}
+              />
+              <button
+                className="task-select-button"
+                type="button"
+                aria-label={`${title}${progress ? `, ${progress.description}` : ''}, select or drag to reorder`}
+                aria-pressed={todo.id === selectedTodoId}
+                onClick={() => {
+                  if (suppressClickAfterDrag.current) {
+                    suppressClickAfterDrag.current = false
+                    return
+                  }
+                  onSelectTodo(todo.id)
+                }}
+              >
+                <span className="task-list-title">{title}</span>
+                {progress && (
+                  <span
+                    className="task-subtask-progress"
+                    title={progress.description}
+                  >
+                    {progress.completed}/{progress.total}
+                  </span>
+                )}
+              </button>
+              <Button
+                type="button"
+                variant="link"
+                className="delete-task-list-button"
+                aria-label={`Delete task ${title}`}
+                disabled={
+                  deletingTodoIds.has(todo.id) || closingTodoIds.has(todo.id)
+                }
+                draggable={false}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onDeleteTodo(todo.id)
+                }}
+                onDragStart={(event) => event.stopPropagation()}
+              >
+                <svg
+                  aria-hidden="true"
+                  focusable="false"
+                  viewBox="0 0 16 16"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.5"
+                >
+                  <path d="M2.5 4h11M6 4V2.5h4V4m2.5 0-.65 9.5h-7.7L3.5 4m2.75 2.5v4.5m3.5-4.5v4.5" />
+                </svg>
+              </Button>
+            </ListGroup.Item>
+          )
+        })}
       </ListGroup>
 
       <section
@@ -288,10 +341,15 @@ export function TaskList({
           hidden={!isClosedExpanded}
         >
           {closedTodos.length > 0 ? (
-            <ListGroup aria-label="Closed tasks">
+            <ListGroup className="closed-task-list" aria-label="Closed tasks">
               {closedTodos.map((todo) => (
                 <ListGroup.Item key={todo.id} className="closed-task-item">
-                  {todo.title || 'Untitled task'}
+                  <span className="closed-item-dash" aria-hidden="true">
+                    -
+                  </span>
+                  <span className="closed-item-title">
+                    {todo.title || 'Untitled task'}
+                  </span>
                 </ListGroup.Item>
               ))}
             </ListGroup>
