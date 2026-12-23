@@ -17,6 +17,25 @@ public sealed record TaskItem(
     bool IsClosed = false
 );
 
+public enum TaskMutationStatus
+{
+    Success,
+    NotFound,
+    Conflict
+}
+
+public sealed record TaskMutationResult<T>(TaskMutationStatus Status, T? Value)
+{
+    public static TaskMutationResult<T> Success(T value) =>
+        new(TaskMutationStatus.Success, value);
+
+    public static TaskMutationResult<T> NotFound() =>
+        new(TaskMutationStatus.NotFound, default);
+
+    public static TaskMutationResult<T> Conflict() =>
+        new(TaskMutationStatus.Conflict, default);
+}
+
 public class InMemoryTaskStore
 {
     private readonly ConcurrentDictionary<string, TaskItem[]> _tasks = new(
@@ -79,28 +98,34 @@ public class InMemoryTaskStore
         return task;
     }
 
-    public TaskItem? UpdateTask(string userId, string taskId, string title, string details)
+    public TaskMutationResult<TaskItem> UpdateTask(
+        string userId,
+        string taskId,
+        string title,
+        string details)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
             var taskIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, taskId, StringComparison.Ordinal)
+                task => string.Equals(task.Id, taskId, StringComparison.Ordinal)
             );
-            
+
             if (taskIndex < 0)
-                return null;
+                return TaskMutationResult<TaskItem>.NotFound();
+
+            if (tasks[taskIndex].IsClosed)
+                return TaskMutationResult<TaskItem>.Conflict();
 
             var updatedTask = tasks[taskIndex] with { Title = title, Details = details };
             var updatedTasks = (TaskItem[])tasks.Clone();
             updatedTasks[taskIndex] = updatedTask;
 
             if (_tasks.TryUpdate(userId, updatedTasks, tasks))
-                return updatedTask;
+                return TaskMutationResult<TaskItem>.Success(updatedTask);
         }
 
-        return null;
+        return TaskMutationResult<TaskItem>.NotFound();
     }
 
     public IReadOnlyList<ChildTaskItem>? GetChildTasks(string userId, string parentId) =>
@@ -111,16 +136,19 @@ public class InMemoryTaskStore
           child => string.Equals(child.Id, childId, StringComparison.Ordinal)
     );
 
-    public ChildTaskItem? CreateChildTask(string userId, string parentId)
+    public TaskMutationResult<ChildTaskItem> CreateChildTask(
+        string userId,
+        string parentId)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
             var parentIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+                task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return null;
+                return TaskMutationResult<ChildTaskItem>.NotFound();
+            if (tasks[parentIndex].IsClosed)
+                return TaskMutationResult<ChildTaskItem>.Conflict();
 
             var child = new ChildTaskItem($"todo-{Guid.NewGuid():N}", string.Empty, string.Empty);
             var updatedParent = tasks[parentIndex] with
@@ -134,13 +162,13 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return child;
+                return TaskMutationResult<ChildTaskItem>.Success(child);
         }
 
-        return null;
+        return TaskMutationResult<ChildTaskItem>.NotFound();
     }
 
-    public ChildTaskItem? UpdateChildTask(
+    public TaskMutationResult<ChildTaskItem> UpdateChildTask(
         string userId,
         string parentId,
         string childId,
@@ -152,17 +180,21 @@ public class InMemoryTaskStore
         {
             var parentIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+                task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return null;
+                return TaskMutationResult<ChildTaskItem>.NotFound();
 
             var parent = tasks[parentIndex];
+            if (parent.IsClosed)
+                return TaskMutationResult<ChildTaskItem>.Conflict();
+
             var childIndex = Array.FindIndex(
                 parent.Children.ToArray(),
                 child => string.Equals(child.Id, childId, StringComparison.Ordinal));
             if (childIndex < 0)
-                return null;
+                return TaskMutationResult<ChildTaskItem>.NotFound();
+            if (parent.Children[childIndex].IsClosed)
+                return TaskMutationResult<ChildTaskItem>.Conflict();
 
             var updatedChild = parent.Children[childIndex] with { Title = title, Details = details };
             var updatedChildren = parent.Children.ToArray();
@@ -175,13 +207,13 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return updatedChild;
+                return TaskMutationResult<ChildTaskItem>.Success(updatedChild);
         }
 
-        return null;
+        return TaskMutationResult<ChildTaskItem>.NotFound();
     }
 
-    public ChildTaskItem? CloseChildTask(
+    public TaskMutationResult<TaskItem> CloseChildTask(
         string userId,
         string parentId,
         string childId
@@ -191,18 +223,19 @@ public class InMemoryTaskStore
         {
             var parentIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+                task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return null;
+                return TaskMutationResult<TaskItem>.NotFound();
 
             var parent = tasks[parentIndex];
             var child = parent.Children.FirstOrDefault(
                 item => string.Equals(item.Id, childId, StringComparison.Ordinal));
             if (child is null)
-                return null;
+                return TaskMutationResult<TaskItem>.NotFound();
             if (child.IsClosed)
-                return child;
+                return TaskMutationResult<TaskItem>.Success(parent);
+            if (parent.IsClosed)
+                return TaskMutationResult<TaskItem>.Conflict();
 
             var closedChild = child with { IsClosed = true };
             var updatedParent = parent with
@@ -214,17 +247,23 @@ public class InMemoryTaskStore
                     .. parent.Children.Where(item => item.IsClosed)
                 ]
             };
+            if (updatedParent.Children.Count > 0 &&
+                updatedParent.Children.All(item => item.IsClosed))
+            {
+                updatedParent = updatedParent with { IsClosed = true };
+            }
+
             var updatedTasks = (TaskItem[])tasks.Clone();
             updatedTasks[parentIndex] = updatedParent;
 
             if (_tasks.TryUpdate(userId, updatedTasks, tasks))
-                return closedChild;
+                return TaskMutationResult<TaskItem>.Success(updatedParent);
         }
 
-        return null;
+        return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public TaskItem? ReorderChildTasks(
+    public TaskMutationResult<TaskItem> ReorderChildTasks(
         string userId,
         string parentId,
         string[] childIds)
@@ -233,12 +272,19 @@ public class InMemoryTaskStore
         {
             var parentIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+                task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return null;
+                return TaskMutationResult<TaskItem>.NotFound();
 
             var parent = tasks[parentIndex];
+            if (parent.IsClosed ||
+                childIds.Any(childId => parent.Children.Any(
+                    child => child.IsClosed &&
+                        string.Equals(child.Id, childId, StringComparison.Ordinal))))
+            {
+                return TaskMutationResult<TaskItem>.Conflict();
+            }
+
             var reorderedChildren = childIds
                 .Select(childId => parent.Children.FirstOrDefault(
                     child => string.Equals(child.Id, childId, StringComparison.Ordinal)))
@@ -266,29 +312,36 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return updatedParent;
+                return TaskMutationResult<TaskItem>.Success(updatedParent);
         }
 
-        return null;
+        return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public bool DeleteChildTask(string userId, string parentId, string childId)
+    public TaskMutationResult<bool> DeleteChildTask(
+        string userId,
+        string parentId,
+        string childId)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
             var parentIndex = Array.FindIndex(
                 tasks,
-                task => !task.IsClosed &&
-                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+                task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return false;
+                return TaskMutationResult<bool>.NotFound();
 
             var parent = tasks[parentIndex];
+            if (parent.IsClosed)
+                return TaskMutationResult<bool>.Conflict();
+
             var childIndex = Array.FindIndex(
                 parent.Children.ToArray(),
                 child => string.Equals(child.Id, childId, StringComparison.Ordinal));
             if (childIndex < 0)
-                return false;
+                return TaskMutationResult<bool>.NotFound();
+            if (parent.Children[childIndex].IsClosed)
+                return TaskMutationResult<bool>.Conflict();
 
             var updatedParent = parent with
             {
@@ -301,10 +354,10 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return true;
+                return TaskMutationResult<bool>.Success(true);
         }
 
-        return false;
+        return TaskMutationResult<bool>.NotFound();
     }
 
     private TaskItem? FindOpenTask(string userId, string taskId) =>
@@ -346,7 +399,7 @@ public class InMemoryTaskStore
         return null;
     }
 
-    public bool DeleteTask(string userId, string taskId)
+    public TaskMutationResult<bool> DeleteTask(string userId, string taskId)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
@@ -354,16 +407,18 @@ public class InMemoryTaskStore
                 tasks,
                 task => string.Equals(task.Id, taskId, StringComparison.Ordinal));
             if (taskIndex < 0)
-                return false;
+                return TaskMutationResult<bool>.NotFound();
+            if (tasks[taskIndex].IsClosed)
+                return TaskMutationResult<bool>.Conflict();
 
             var updatedTasks = tasks
                 .Where((_, index) => index != taskIndex)
                 .ToArray();
 
             if (_tasks.TryUpdate(userId, updatedTasks, tasks))
-                return true;
+                return TaskMutationResult<bool>.Success(true);
         }
 
-        return false;
+        return TaskMutationResult<bool>.NotFound();
     }
 }

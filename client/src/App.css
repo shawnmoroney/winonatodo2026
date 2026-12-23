@@ -3,6 +3,28 @@
   background: #f5f6fa;
 }
 
+.task-closed-message {
+  max-width: 38rem;
+  margin: clamp(2rem, 8vh, 6rem) auto;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  border: 1px solid #d5eadc;
+  border-radius: 1rem;
+  background: #f0f8f2;
+  color: #245c35;
+  box-shadow: 0 12px 35px rgb(32 40 58 / 5%);
+}
+
+.task-closed-message h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.task-closed-message p {
+  margin: 0;
+  line-height: 1.6;
+}
+
 .task-sidebar {
   display: flex;
   flex-direction: column;

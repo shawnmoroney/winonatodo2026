@@ -31,7 +31,7 @@ export async function closeTask(taskId: string): Promise<Todo> {
 export async function closeChildTask(
   parentId: string,
   childId: string,
-): Promise<ChildTodo> {
+): Promise<Todo> {
   const response = await fetch(
     `/api/tasks/${encodeURIComponent(parentId)}/children/${encodeURIComponent(childId)}/close?userId=${encodeURIComponent(userId)}`,
     { method: 'POST' },

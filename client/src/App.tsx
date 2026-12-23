@@ -24,6 +24,7 @@ function App() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [savingTodoIds, setSavingTodoIds] = useState<Set<string>>(new Set())
   const [taskError, setTaskError] = useState<string | null>(null)
+  const [closedTaskMessage, setClosedTaskMessage] = useState<string | null>(null)
   const [deletingTodoIds, setDeletingTodoIds] = useState<Set<string>>(new Set())
   const [deletingChildTodoIds, setDeletingChildTodoIds] = useState<Set<string>>(
     new Set(),
@@ -169,6 +170,7 @@ function App() {
         children: createdTodo.children ?? [],
       }
       setTodos((currentTodos) => [...currentTodos, newTodo])
+      setClosedTaskMessage(null)
       setSelectedTodoId(newTodo.id)
       setTaskError(null)
 
@@ -371,7 +373,7 @@ function App() {
     const childTodo = parentTodo?.children.find(
       (child) => child.id === childTodoId && !child.isClosed,
     )
-    if (!parentTodo || !childTodo) {
+    if (!parentTodo || parentTodo.isClosed || !childTodo) {
       return
     }
 
@@ -381,26 +383,31 @@ function App() {
 
     try {
       await saveQueueRef.current
-      const closedChildTodo = await closeChildTask(parentTodoId, childTodoId)
+      const updatedParentTodo = await closeChildTask(parentTodoId, childTodoId)
 
-      setTodos((currentTodos) =>
-        currentTodos.map((todo) => {
-          if (todo.id !== parentTodoId) {
-            return todo
-          }
+      setTodos((currentTodos) => {
+        if (!updatedParentTodo.isClosed) {
+          return currentTodos.map((todo) =>
+            todo.id === parentTodoId ? updatedParentTodo : todo,
+          )
+        }
 
-          return {
-            ...todo,
-            children: [
-              ...todo.children.filter(
-                (child) => !child.isClosed && child.id !== childTodoId,
-              ),
-              closedChildTodo,
-              ...todo.children.filter((child) => child.isClosed),
-            ],
-          }
-        }),
-      )
+        return [
+          ...currentTodos.filter(
+            (todo) => todo.id !== parentTodoId && !todo.isClosed,
+          ),
+          updatedParentTodo,
+          ...currentTodos.filter(
+            (todo) => todo.id !== parentTodoId && todo.isClosed,
+          ),
+        ]
+      })
+
+      if (updatedParentTodo.isClosed) {
+        setClosedTaskMessage(
+          `"${parentTodo.title || 'Untitled task'}" was closed because all subtasks are complete.`,
+        )
+      }
     } catch (error) {
       setTaskError(
         error instanceof Error ? error.message : 'An unknown error occurred',
@@ -409,6 +416,11 @@ function App() {
       closingChildTodoIdsRef.current.delete(childTodoId)
       setClosingChildTodoIds(new Set(closingChildTodoIdsRef.current))
     }
+  }
+
+  function selectTodo(todoId: string) {
+    setClosedTaskMessage(null)
+    setSelectedTodoId(todoId)
   }
 
   function reorderTodos(
@@ -508,7 +520,7 @@ function App() {
             todos={todos}
             selectedTodoId={selectedTodoId}
             onAddTodo={addTodo}
-            onSelectTodo={setSelectedTodoId}
+            onSelectTodo={selectTodo}
             onReorderTodos={reorderTodos}
             onCloseTodo={closeTodo}
             onDeleteTodo={removeTodo}
@@ -522,6 +534,7 @@ function App() {
         <Col xs={12} md={9} lg={10} className="task-editor">
           <TaskEditor
             selectedTodo={selectedTodo}
+            closedTaskMessage={closedTaskMessage}
             onUpdateTodo={updateSelectedTodo}
             onUpdateChildTodo={updateChildTodo}
             onDeleteSubtask={removeSubtask}

@@ -5,6 +5,7 @@ import type { ChildTodo, Todo } from './TaskList'
 
 type TaskEditorProps = {
   selectedTodo: Todo | undefined
+  closedTaskMessage: string | null
   onUpdateTodo: (field: 'title' | 'details', value: string) => void
   onUpdateChildTodo: (
     childTodoId: string,
@@ -31,6 +32,7 @@ type TaskEditorProps = {
 
 export function TaskEditor({
   selectedTodo,
+  closedTaskMessage,
   onUpdateTodo,
   onUpdateChildTodo,
   onDeleteSubtask,
@@ -315,6 +317,11 @@ export function TaskEditor({
             </div>
           </Card.Body>
         </Card>
+      ) : closedTaskMessage ? (
+        <div className="task-closed-message" role="status">
+          <h1>Task closed</h1>
+          <p>{closedTaskMessage}</p>
+        </div>
       ) : (
         null
       )}

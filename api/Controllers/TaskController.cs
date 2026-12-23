@@ -51,9 +51,8 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var task = taskStore.UpdateTask(userId, id, request.Title, request.Details);
-
-        return task is null ? NotFound() : Ok(task);
+        return ToActionResult(
+            taskStore.UpdateTask(userId, id, request.Title, request.Details));
     }
 
     [HttpGet("{parentId}/children")]
@@ -94,14 +93,16 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var child = taskStore.CreateChildTask(userId, parentId);
+        var result = taskStore.CreateChildTask(userId, parentId);
 
-        return child is null
-            ? NotFound()
-            : CreatedAtAction(
-                nameof(GetChildTask),
-                new { parentId, childId = child.Id, userId },
-                child);
+        if (result.Status != TaskMutationStatus.Success)
+            return ToActionResult(result);
+
+        var child = result.Value!;
+        return CreatedAtAction(
+            nameof(GetChildTask),
+            new { parentId, childId = child.Id, userId },
+            child);
     }
 
     [HttpPut("{parentId}/children/{childId}")]
@@ -115,18 +116,16 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var child = taskStore.UpdateChildTask(
+        return ToActionResult(taskStore.UpdateChildTask(
             userId,
             parentId,
             childId,
             request.Title,
-            request.Details);
-
-        return child is null ? NotFound() : Ok(child);
+            request.Details));
     }
 
     [HttpPost("{parentId}/children/{childId}/close")]
-    public ActionResult<ChildTaskItem> CloseChildTask(
+    public ActionResult<TaskItem> CloseChildTask(
         string parentId,
         string childId,
         [FromQuery] string? userId
@@ -135,9 +134,7 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var child = taskStore.CloseChildTask(userId, parentId, childId);
-
-        return child is null ? NotFound() : Ok(child);
+        return ToActionResult(taskStore.CloseChildTask(userId, parentId, childId));
     }
 
     [HttpPut("{parentId}/children/reorder")]
@@ -150,9 +147,8 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var task = taskStore.ReorderChildTasks(userId, parentId, request.ChildIds);
-
-        return task is null ? NotFound() : Ok(task);
+        return ToActionResult(
+            taskStore.ReorderChildTasks(userId, parentId, request.ChildIds));
     }
 
     [HttpDelete("{parentId}/children/{childId}")]
@@ -165,7 +161,8 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        return taskStore.DeleteChildTask(userId, parentId, childId) ? NoContent() : NotFound();
+        return ToActionResult(
+            taskStore.DeleteChildTask(userId, parentId, childId).Status);
     }
 
     [HttpPost("{id}/close")]
@@ -185,6 +182,35 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        return taskStore.DeleteTask(userId, id) ? NoContent() : NotFound();
+        return ToActionResult(taskStore.DeleteTask(userId, id).Status);
     }
+
+    private ActionResult<T> ToActionResult<T>(TaskMutationResult<T> result)
+    {
+        return result.Status switch
+        {
+            TaskMutationStatus.Success => Ok(result.Value),
+            TaskMutationStatus.Conflict => ClosedItemConflict(),
+            _ => NotFound()
+        };
+    }
+
+    private ActionResult ToActionResult(TaskMutationStatus status)
+    {
+        return status switch
+        {
+            TaskMutationStatus.Success => NoContent(),
+            TaskMutationStatus.Conflict => ClosedItemConflict(),
+            _ => NotFound()
+        };
+    }
+
+    private ConflictObjectResult ClosedItemConflict() =>
+        Conflict(new ProblemDetails
+        {
+            Status = StatusCodes.Status409Conflict,
+            Title = "Conflict",
+            Detail = "The requested mutation is not allowed because the task or subtask is closed.",
+            Instance = HttpContext.Request.Path
+        });
 }
