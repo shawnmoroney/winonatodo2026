@@ -28,6 +28,22 @@ export async function closeTask(taskId: string): Promise<Todo> {
   return response.json()
 }
 
+export async function closeChildTask(
+  parentId: string,
+  childId: string,
+): Promise<ChildTodo> {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(parentId)}/children/${encodeURIComponent(childId)}/close?userId=${encodeURIComponent(userId)}`,
+    { method: 'POST' },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
 export async function deleteTask(taskId: string): Promise<void> {
   const response = await fetch(
     `/api/tasks/${encodeURIComponent(taskId)}?userId=${encodeURIComponent(userId)}`,

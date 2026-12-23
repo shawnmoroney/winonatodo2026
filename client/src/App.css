@@ -414,7 +414,7 @@
 .child-todo-item {
   position: relative;
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
+  grid-template-columns: 12px 1rem minmax(0, 1fr);
   column-gap: 0.65rem;
   row-gap: 0.15rem;
   padding: 0.25rem 0;
@@ -477,8 +477,15 @@
 
 .child-item-heading,
 .child-todo-item .form-group {
-  grid-column: 2;
+  grid-column: 3;
   margin-left: 0;
+}
+
+.child-close-checkbox {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 0.35rem;
 }
 
 .child-item-heading {
@@ -529,6 +536,45 @@
   margin: 0;
   color: #858b9b;
   font-size: 0.88rem;
+}
+
+.closed-subtasks {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e8eaf0;
+}
+
+.closed-subtasks-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0 0.65rem 0.35rem;
+  color: #535b6d;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.closed-subtasks-list {
+  gap: 0;
+  overflow: visible;
+}
+
+.closed-subtasks-list .closed-task-item.list-group-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.25rem 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.closed-subtask-dash {
+  flex: 0 0 auto;
+  color: #a4a9b7;
+}
+
+.closed-subtask-title {
+  min-width: 0;
 }
 
 @media (min-width: 1200px) {

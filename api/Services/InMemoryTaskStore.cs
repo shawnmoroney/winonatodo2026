@@ -2,7 +2,12 @@ using System.Collections.Concurrent;
 
 namespace Api.Services;
 
-public sealed record ChildTaskItem(string Id, string Title, string Details);
+public sealed record ChildTaskItem(
+    string Id,
+    string Title,
+    string Details,
+    bool IsClosed = false
+);
 
 public sealed record TaskItem(
     string Id,
@@ -171,6 +176,49 @@ public class InMemoryTaskStore
                     updatedTasks,
                     tasks))
                 return updatedChild;
+        }
+
+        return null;
+    }
+
+    public ChildTaskItem? CloseChildTask(
+        string userId,
+        string parentId,
+        string childId
+    )
+    {
+        while (_tasks.TryGetValue(userId, out var tasks))
+        {
+            var parentIndex = Array.FindIndex(
+                tasks,
+                task => !task.IsClosed &&
+                    string.Equals(task.Id, parentId, StringComparison.Ordinal));
+            if (parentIndex < 0)
+                return null;
+
+            var parent = tasks[parentIndex];
+            var child = parent.Children.FirstOrDefault(
+                item => string.Equals(item.Id, childId, StringComparison.Ordinal));
+            if (child is null)
+                return null;
+            if (child.IsClosed)
+                return child;
+
+            var closedChild = child with { IsClosed = true };
+            var updatedParent = parent with
+            {
+                Children =
+                [
+                    .. parent.Children.Where(item => !item.IsClosed && item.Id != childId),
+                    closedChild,
+                    .. parent.Children.Where(item => item.IsClosed)
+                ]
+            };
+            var updatedTasks = (TaskItem[])tasks.Clone();
+            updatedTasks[parentIndex] = updatedParent;
+
+            if (_tasks.TryUpdate(userId, updatedTasks, tasks))
+                return closedChild;
         }
 
         return null;

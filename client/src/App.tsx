@@ -4,6 +4,7 @@ import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
 import {
+  closeChildTask,
   closeTask,
   createChildTask,
   createTask,
@@ -28,12 +29,16 @@ function App() {
     new Set(),
   )
   const [closingTodoIds, setClosingTodoIds] = useState<Set<string>>(new Set())
+  const [closingChildTodoIds, setClosingChildTodoIds] = useState<Set<string>>(
+    new Set(),
+  )
   const [addingSubtaskTodoIds, setAddingSubtaskTodoIds] = useState<Set<string>>(
     new Set(),
   )
   const deletingTodoIdsRef = useRef(new Set<string>())
   const deletingChildTodoIdsRef = useRef(new Set<string>())
   const closingTodoIdsRef = useRef(new Set<string>())
+  const closingChildTodoIdsRef = useRef(new Set<string>())
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
@@ -52,7 +57,10 @@ function App() {
         const responseTodos: Todo[] = await response.json()
         const loadedTodos = responseTodos.map((todo) => ({
           ...todo,
-          children: todo.children ?? [],
+          children: (todo.children ?? []).map((child) => ({
+            ...child,
+            isClosed: child.isClosed ?? false,
+          })),
         }))
         setTodos(loadedTodos)
         setSelectedTodoId(
@@ -251,6 +259,7 @@ function App() {
   async function removeSubtask(parentTodoId: string, childTodoId: string) {
     if (
       deletingChildTodoIdsRef.current.has(childTodoId) ||
+      closingChildTodoIdsRef.current.has(childTodoId) ||
       deletingTodoIdsRef.current.has(parentTodoId)
     ) {
       return
@@ -348,6 +357,60 @@ function App() {
     }
   }
 
+  async function closeSubtask(parentTodoId: string, childTodoId: string) {
+    if (
+      closingChildTodoIdsRef.current.has(childTodoId) ||
+      deletingChildTodoIdsRef.current.has(childTodoId) ||
+      deletingTodoIdsRef.current.has(parentTodoId) ||
+      closingTodoIdsRef.current.has(parentTodoId)
+    ) {
+      return
+    }
+
+    const parentTodo = todos.find((todo) => todo.id === parentTodoId)
+    const childTodo = parentTodo?.children.find(
+      (child) => child.id === childTodoId && !child.isClosed,
+    )
+    if (!parentTodo || !childTodo) {
+      return
+    }
+
+    closingChildTodoIdsRef.current.add(childTodoId)
+    setClosingChildTodoIds(new Set(closingChildTodoIdsRef.current))
+    setTaskError(null)
+
+    try {
+      await saveQueueRef.current
+      const closedChildTodo = await closeChildTask(parentTodoId, childTodoId)
+
+      setTodos((currentTodos) =>
+        currentTodos.map((todo) => {
+          if (todo.id !== parentTodoId) {
+            return todo
+          }
+
+          return {
+            ...todo,
+            children: [
+              ...todo.children.filter(
+                (child) => !child.isClosed && child.id !== childTodoId,
+              ),
+              closedChildTodo,
+              ...todo.children.filter((child) => child.isClosed),
+            ],
+          }
+        }),
+      )
+    } catch (error) {
+      setTaskError(
+        error instanceof Error ? error.message : 'An unknown error occurred',
+      )
+    } finally {
+      closingChildTodoIdsRef.current.delete(childTodoId)
+      setClosingChildTodoIds(new Set(closingChildTodoIdsRef.current))
+    }
+  }
+
   function reorderTodos(
     draggedId: string,
     targetId: string,
@@ -396,17 +459,19 @@ function App() {
       return
     }
 
-    const fromIndex = parentTodo.children.findIndex(
+    const openChildren = parentTodo.children.filter((child) => !child.isClosed)
+    const closedChildren = parentTodo.children.filter((child) => child.isClosed)
+    const fromIndex = openChildren.findIndex(
       (child) => child.id === draggedId,
     )
-    const targetIndex = parentTodo.children.findIndex(
+    const targetIndex = openChildren.findIndex(
       (child) => child.id === targetId,
     )
     if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) {
       return
     }
 
-    const reorderedChildren = [...parentTodo.children]
+    const reorderedChildren = [...openChildren]
     const [movedChild] = reorderedChildren.splice(fromIndex, 1)
     if (!movedChild) {
       return
@@ -422,7 +487,7 @@ function App() {
     setTodos((currentTodos) =>
       currentTodos.map((todo) =>
         todo.id === parentTodoId
-          ? { ...todo, children: reorderedChildren }
+          ? { ...todo, children: [...reorderedChildren, ...closedChildren] }
           : todo,
       ),
     )
@@ -460,10 +525,12 @@ function App() {
             onUpdateTodo={updateSelectedTodo}
             onUpdateChildTodo={updateChildTodo}
             onDeleteSubtask={removeSubtask}
+            onCloseSubtask={closeSubtask}
             onAddSubtask={addSubtask}
             onReorderSubtasks={reorderSubtasks}
             onDeleteTodo={removeTodo}
             deletingChildTodoIds={deletingChildTodoIds}
+            closingChildTodoIds={closingChildTodoIds}
             isSaving={selectedTodo ? savingTodoIds.has(selectedTodo.id) : false}
             isDeleting={
               selectedTodo ? deletingTodoIds.has(selectedTodo.id) : false

@@ -5,6 +5,7 @@ export type ChildTodo = {
   id: string
   title: string
   details: string
+  isClosed: boolean
 }
 
 export type Todo = {

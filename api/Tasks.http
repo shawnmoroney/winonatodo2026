@@ -35,6 +35,9 @@ Content-Type: application/json
   "details": "Check the acceptance criteria with the project team"
 }
 
+### Close a child todo
+POST {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}/close?userId=demo-user
+
 ### Delete a child todo
 DELETE {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
 

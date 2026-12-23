@@ -125,6 +125,21 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         return child is null ? NotFound() : Ok(child);
     }
 
+    [HttpPost("{parentId}/children/{childId}/close")]
+    public ActionResult<ChildTaskItem> CloseChildTask(
+        string parentId,
+        string childId,
+        [FromQuery] string? userId
+    )
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return BadRequest("A userId query parameter is required.");
+
+        var child = taskStore.CloseChildTask(userId, parentId, childId);
+
+        return child is null ? NotFound() : Ok(child);
+    }
+
     [HttpPut("{parentId}/children/reorder")]
     public ActionResult<TaskItem> ReorderChildTasks(
         string parentId,
