@@ -6,12 +6,20 @@ type TaskEditorProps = {
   selectedTodo: Todo | undefined
   onUpdateTodo: (field: 'title' | 'details', value: string) => void
   onAddTodo: () => void
+  onDeleteTodo: (todoId: string) => void
+  isSaving: boolean
+  isDeleting: boolean
+  taskError: string | null
 }
 
 export function TaskEditor({
   selectedTodo,
   onUpdateTodo,
   onAddTodo,
+  onDeleteTodo,
+  isSaving,
+  isDeleting,
+  taskError,
 }: TaskEditorProps) {
   const [titleDraft, setTitleDraft] = useState(selectedTodo?.title ?? '')
   const [detailsDraft, setDetailsDraft] = useState(selectedTodo?.details ?? '')
@@ -36,7 +44,16 @@ export function TaskEditor({
       {selectedTodo ? (
         <Card className="task-details-card">
           <Card.Body>
-            <p className="eyebrow">TASK DETAILS</p>
+            <div className="task-details-heading">
+              <p className="eyebrow">TASK DETAILS</p>
+              <Button
+                variant="outline-danger"
+                disabled={isDeleting}
+                onClick={() => onDeleteTodo(selectedTodo.id)}
+              >
+                {isDeleting ? 'Deleting...' : 'Delete task'}
+              </Button>
+            </div>
             <Form onSubmit={(event) => event.preventDefault()}>
               <Form.Group className="mb-4" controlId="todo-title">
                 <Form.Label className="field-label">Title</Form.Label>
@@ -44,6 +61,7 @@ export function TaskEditor({
                   className="title-input"
                   type="text"
                   value={titleDraft}
+                  disabled={isDeleting}
                   onChange={(event) => setTitleDraft(event.target.value)}
                   onBlur={() => onUpdateTodo('title', titleDraft)}
                   onKeyDown={(event) => {
@@ -63,6 +81,7 @@ export function TaskEditor({
                   className="details-input"
                   rows={12}
                   value={detailsDraft}
+                  disabled={isDeleting}
                   onChange={(event) => setDetailsDraft(event.target.value)}
                   onBlur={() => onUpdateTodo('details', detailsDraft)}
                   placeholder="Add notes, steps, or anything else you want to remember..."
@@ -71,6 +90,16 @@ export function TaskEditor({
                   Add any context or next steps for this task.
                 </Form.Text>
               </Form.Group>
+              {(isSaving || taskError) && (
+                <p
+                  className="mt-3 mb-0"
+                  role={taskError ? 'alert' : 'status'}
+                >
+                  {taskError
+                    ? `Unable to complete task action: ${taskError}`
+                    : 'Saving...'}
+                </p>
+              )}
             </Form>
           </Card.Body>
         </Card>

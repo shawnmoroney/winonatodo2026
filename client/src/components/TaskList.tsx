@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, ListGroup } from 'react-bootstrap'
 
 export type Todo = {
@@ -12,6 +12,12 @@ type DropTarget = {
   position: 'before' | 'after'
 }
 
+type ContextMenu = {
+  todoId: string
+  left: number
+  top: number
+}
+
 type TaskListProps = {
   todos: Todo[]
   selectedTodoId: string
@@ -22,6 +28,8 @@ type TaskListProps = {
     targetId: string,
     position: 'before' | 'after',
   ) => void
+  onDeleteTodo: (todoId: string) => void
+  deletingTodoIds: Set<string>
 }
 
 function getDropPosition(clientY: number, bounds: DOMRect) {
@@ -62,10 +70,42 @@ export function TaskList({
   onAddTodo,
   onSelectTodo,
   onReorderTodos,
+  onDeleteTodo,
+  deletingTodoIds,
 }: TaskListProps) {
   const [draggedTodoId, setDraggedTodoId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  const [contextMenu, setContextMenu] = useState<ContextMenu | null>(null)
+  const contextMenuRef = useRef<HTMLDivElement>(null)
   const suppressClickAfterDrag = useRef(false)
+
+  useEffect(() => {
+    if (!contextMenu) {
+      return
+    }
+
+    function dismissContextMenu(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !contextMenuRef.current?.contains(event.target)
+      ) {
+        setContextMenu(null)
+      }
+    }
+
+    function handleContextMenuKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setContextMenu(null)
+      }
+    }
+
+    window.addEventListener('pointerdown', dismissContextMenu)
+    window.addEventListener('keydown', handleContextMenuKey)
+    return () => {
+      window.removeEventListener('pointerdown', dismissContextMenu)
+      window.removeEventListener('keydown', handleContextMenuKey)
+    }
+  }, [contextMenu])
 
   return (
     <>
@@ -137,6 +177,14 @@ export function TaskList({
               }
               onSelectTodo(todo.id)
             }}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              setContextMenu({
+                todoId: todo.id,
+                left: Math.max(0, Math.min(event.clientX, window.innerWidth - 160)),
+                top: Math.max(0, Math.min(event.clientY, window.innerHeight - 48)),
+              })
+            }}
             onDragStart={(event) => {
               event.dataTransfer.effectAllowed = 'move'
               event.dataTransfer.setData('text/plain', todo.id)
@@ -192,6 +240,30 @@ export function TaskList({
           </ListGroup.Item>
         ))}
       </ListGroup>
+
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          className="task-context-menu"
+          role="menu"
+          aria-label="Task actions"
+          style={{ left: contextMenu.left, top: contextMenu.top }}
+        >
+          <Button
+            variant="link"
+            className="task-context-menu-item"
+            role="menuitem"
+            disabled={deletingTodoIds.has(contextMenu.todoId)}
+            onClick={() => {
+              const { todoId } = contextMenu
+              setContextMenu(null)
+              onDeleteTodo(todoId)
+            }}
+          >
+            Delete
+          </Button>
+        </div>
+      )}
 
       <p className="sidebar-hint">Drag a task to change its position.</p>
     </>

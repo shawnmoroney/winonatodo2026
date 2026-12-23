@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Col, Container, Row } from 'react-bootstrap'
 import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
+import { createTask, deleteTask, updateTask } from './services/tasksApi'
 
 const userId = 'demo-user'
 
@@ -11,6 +12,11 @@ function App() {
   const [selectedTodoId, setSelectedTodoId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [savingTodoIds, setSavingTodoIds] = useState<Set<string>>(new Set())
+  const [taskError, setTaskError] = useState<string | null>(null)
+  const [deletingTodoIds, setDeletingTodoIds] = useState<Set<string>>(new Set())
+  const deletingTodoIdsRef = useRef(new Set<string>())
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     const controller = new AbortController()
@@ -49,22 +55,100 @@ function App() {
   const selectedTodo = todos.find((todo) => todo.id === selectedTodoId)
 
   function updateSelectedTodo(field: 'title' | 'details', value: string) {
-    setTodos((currentTodos) =>
-      currentTodos.map((todo) =>
-        todo.id === selectedTodoId ? { ...todo, [field]: value } : todo,
-      ),
-    )
-  }
-
-  function addTodo() {
-    const newTodo: Todo = {
-      id: crypto.randomUUID(),
-      title: 'New task',
-      details: '',
+    const updatedTodo = todos.find((todo) => todo.id === selectedTodoId)
+    if (!updatedTodo) {
+      return
     }
 
-    setTodos((currentTodos) => [...currentTodos, newTodo])
-    setSelectedTodoId(newTodo.id)
+    const nextTodo = { ...updatedTodo, [field]: value }
+    setTodos((currentTodos) =>
+      currentTodos.map((todo) =>
+        todo.id === selectedTodoId ? nextTodo : todo,
+      ),
+    )
+    queueTaskSave(nextTodo)
+  }
+
+  function queueTaskSave(todo: Todo) {
+    setSavingTodoIds((currentIds) =>
+      new Set(currentIds).add(todo.id),
+    )
+    setTaskError(null)
+
+    saveQueueRef.current = saveQueueRef.current
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          await updateTask(todo)
+        } catch (error) {
+          setTaskError(
+            error instanceof Error ? error.message : 'An unknown error occurred',
+          )
+        } finally {
+          setSavingTodoIds((currentIds) => {
+            const nextIds = new Set(currentIds)
+            nextIds.delete(todo.id)
+            return nextIds
+          })
+        }
+      })
+  }
+
+  async function addTodo() {
+    try {
+      const createdTodo = await createTask()
+      const newTodo = { ...createdTodo, title: 'New task' }
+      setTodos((currentTodos) => [...currentTodos, newTodo])
+      setSelectedTodoId(newTodo.id)
+      setTaskError(null)
+
+      queueTaskSave(newTodo)
+    } catch (error) {
+      setTaskError(
+        error instanceof Error ? error.message : 'An unknown error occurred',
+      )
+    }
+  }
+
+  async function removeTodo(todoId: string) {
+    if (deletingTodoIdsRef.current.has(todoId)) {
+      return
+    }
+
+    const todoTitle =
+      todos.find((todo) => todo.id === todoId)?.title || 'Untitled task'
+    if (!window.confirm(`Delete "${todoTitle}"? This action cannot be undone.`)) {
+      return
+    }
+
+    deletingTodoIdsRef.current.add(todoId)
+    setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
+    setTaskError(null)
+
+    try {
+      await saveQueueRef.current
+      await deleteTask(todoId)
+
+      const deletedIndex = todos.findIndex((todo) => todo.id === todoId)
+      const remainingTodos = todos.filter((todo) => todo.id !== todoId)
+      const fallbackTodoId =
+        remainingTodos[Math.min(deletedIndex, remainingTodos.length - 1)]?.id ??
+        ''
+
+      setTodos((currentTodos) =>
+        currentTodos.filter((todo) => todo.id !== todoId),
+      )
+      setSelectedTodoId((currentId) =>
+        currentId === todoId ? fallbackTodoId : currentId,
+      )
+    } catch (error) {
+      setTaskError(
+        error instanceof Error ? error.message : 'An unknown error occurred',
+      )
+    } finally {
+      deletingTodoIdsRef.current.delete(todoId)
+      setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
+    }
   }
 
   function reorderTodos(
@@ -112,6 +196,8 @@ function App() {
             onAddTodo={addTodo}
             onSelectTodo={setSelectedTodoId}
             onReorderTodos={reorderTodos}
+            onDeleteTodo={removeTodo}
+            deletingTodoIds={deletingTodoIds}
           />
           {isLoading && <p role="status">Loading tasks...</p>}
           {loadError && <p role="alert">Unable to load tasks: {loadError}</p>}
@@ -122,6 +208,12 @@ function App() {
             selectedTodo={selectedTodo}
             onUpdateTodo={updateSelectedTodo}
             onAddTodo={addTodo}
+            onDeleteTodo={removeTodo}
+            isSaving={selectedTodo ? savingTodoIds.has(selectedTodo.id) : false}
+            isDeleting={
+              selectedTodo ? deletingTodoIds.has(selectedTodo.id) : false
+            }
+            taskError={taskError}
           />
         </Col>
       </Row>

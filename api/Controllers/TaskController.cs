@@ -35,7 +35,7 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         string id,
         [FromQuery] string? userId,
         [FromBody] UpdateTaskRequest request
-      )
+    )
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
