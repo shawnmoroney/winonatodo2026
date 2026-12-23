@@ -8,6 +8,7 @@ import {
   createTask,
   deleteTask,
   getClosedTasks,
+  updateChildTask,
   updateTask,
 } from './services/tasksApi'
 
@@ -41,7 +42,11 @@ function App() {
           throw new Error(`Request failed with status ${response.status}`)
         }
 
-        const loadedTodos: Todo[] = await response.json()
+        const responseTodos: Todo[] = await response.json()
+        const loadedTodos = responseTodos.map((todo) => ({
+          ...todo,
+          children: todo.children ?? [],
+        }))
         setTodos(loadedTodos)
         setSelectedTodoId(loadedTodos[0]?.id ?? '')
       } catch (error) {
@@ -93,9 +98,41 @@ function App() {
     queueTaskSave(nextTodo)
   }
 
+  function updateChildTodo(
+    childTodoId: string,
+    field: 'title' | 'details',
+    value: string,
+  ) {
+    const parentTodo = todos.find((todo) => todo.id === selectedTodoId)
+    const childTodo = parentTodo?.children.find(
+      (child) => child.id === childTodoId,
+    )
+    if (!parentTodo || !childTodo) {
+      return
+    }
+
+    const nextChildTodo = { ...childTodo, [field]: value }
+    const nextParentTodo = {
+      ...parentTodo,
+      children: parentTodo.children.map((child) =>
+        child.id === childTodoId ? nextChildTodo : child,
+      ),
+    }
+    setTodos((currentTodos) =>
+      currentTodos.map((todo) =>
+        todo.id === selectedTodoId ? nextParentTodo : todo,
+      ),
+    )
+    queueSave(parentTodo.id, () => updateChildTask(parentTodo.id, nextChildTodo))
+  }
+
   function queueTaskSave(todo: Todo) {
+    queueSave(todo.id, () => updateTask(todo))
+  }
+
+  function queueSave(todoId: string, save: () => Promise<unknown>) {
     setSavingTodoIds((currentIds) =>
-      new Set(currentIds).add(todo.id),
+      new Set(currentIds).add(todoId),
     )
     setTaskError(null)
 
@@ -103,7 +140,7 @@ function App() {
       .catch(() => undefined)
       .then(async () => {
         try {
-          await updateTask(todo)
+          await save()
         } catch (error) {
           setTaskError(
             error instanceof Error ? error.message : 'An unknown error occurred',
@@ -111,7 +148,7 @@ function App() {
         } finally {
           setSavingTodoIds((currentIds) => {
             const nextIds = new Set(currentIds)
-            nextIds.delete(todo.id)
+            nextIds.delete(todoId)
             return nextIds
           })
         }
@@ -121,7 +158,11 @@ function App() {
   async function addTodo() {
     try {
       const createdTodo = await createTask()
-      const newTodo = { ...createdTodo, title: 'New task' }
+      const newTodo = {
+        ...createdTodo,
+        title: 'New task',
+        children: createdTodo.children ?? [],
+      }
       setTodos((currentTodos) => [...currentTodos, newTodo])
       setSelectedTodoId(newTodo.id)
       setTaskError(null)
@@ -285,6 +326,7 @@ function App() {
           <TaskEditor
             selectedTodo={selectedTodo}
             onUpdateTodo={updateSelectedTodo}
+            onUpdateChildTodo={updateChildTodo}
             onDeleteTodo={removeTodo}
             isSaving={selectedTodo ? savingTodoIds.has(selectedTodo.id) : false}
             isDeleting={

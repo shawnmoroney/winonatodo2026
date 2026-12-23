@@ -1,4 +1,4 @@
-import type { Todo } from '../components/TaskList'
+import type { ChildTodo, Todo } from '../components/TaskList'
 
 const userId = 'demo-user'
 
@@ -59,6 +59,29 @@ export async function  updateTask(todo: Todo): Promise<Todo> {
       body: JSON.stringify({
         title: todo.title,
         details: todo.details,
+      }),
+    },
+  )
+
+  if (!response.ok) {
+    throw new Error(`Request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
+export async function updateChildTask(
+  parentId: string,
+  childTodo: ChildTodo,
+): Promise<ChildTodo> {
+  const response = await fetch(
+    `/api/tasks/${encodeURIComponent(parentId)}/children/${encodeURIComponent(childTodo.id)}?userId=${encodeURIComponent(userId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: childTodo.title,
+        details: childTodo.details,
       }),
     },
   )

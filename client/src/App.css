@@ -280,7 +280,6 @@
 }
 
 .task-details-card {
-  max-width: 900px;
   border: 1px solid #e8eaf0;
   border-radius: 1rem;
   background: #fff;
@@ -291,12 +290,63 @@
   padding: clamp(1.25rem, 3vw, 2.25rem);
 }
 
+.task-editor-content {
+  display: grid;
+  gap: 2rem;
+}
+
 .task-details-heading {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1.8rem;
+}
+
+.task-title-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.inline-title-display {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: transparent;
+  color: #273146;
+  text-align: left;
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+
+.inline-title-display:focus-visible {
+  outline: 2px solid #8998f1;
+  outline-offset: 3px;
+}
+
+.task-title-display {
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.task-title-input.title-input {
+  min-height: 0;
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  font-weight: 700;
+}
+
+.child-item-title {
+  margin: 0;
+  line-height: 1.35;
+}
+
+.child-title-display {
+  font-size: 0.98rem;
+  font-weight: 650;
 }
 
 .field-label {
@@ -325,6 +375,66 @@
   padding: 0.85rem 1rem;
   line-height: 1.65;
   resize: vertical;
+}
+
+.child-todos {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #e8eaf0;
+}
+
+.child-todos-heading {
+  margin: 0 0 1.25rem;
+  color: #333c50;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.child-todo-list {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.child-todo-item {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.65rem;
+  border: 1px solid #e8eaf0;
+  border-radius: 0.75rem;
+  background: #fcfcfe;
+}
+
+.child-title-input.title-input {
+  min-height: 2.7rem;
+  font-size: 0.95rem;
+}
+
+.child-details-input.details-input {
+  min-height: 5rem;
+  padding: 0.5rem 0.65rem;
+  line-height: 1.5;
+}
+
+.empty-child-todos {
+  margin: 0;
+  color: #858b9b;
+  font-size: 0.88rem;
+}
+
+@media (min-width: 1200px) {
+  .task-editor-content {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(1.5rem, 3vw, 3rem);
+  }
+
+  .child-todos {
+    margin-top: 0;
+    padding-top: 0;
+    padding-left: clamp(1.5rem, 3vw, 3rem);
+    border-top: 0;
+    border-left: 1px solid #e8eaf0;
+  }
 }
 
 .title-input:focus,
@@ -394,5 +504,9 @@
 
   .details-input {
     min-height: 13rem;
+  }
+
+  .child-details-input.details-input {
+    min-height: 5rem;
   }
 }

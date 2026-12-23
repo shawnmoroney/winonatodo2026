@@ -1,4 +1,6 @@
 @baseUrl = http://localhost:5281
+@parentId = todo-1
+@childId = replace-with-created-child-id
 
 ### Create a blank task for a user
 POST {{baseUrl}}/api/tasks?userId=demo-user
@@ -11,6 +13,27 @@ Content-Type: application/json
   "title": "Review project requirements",
   "details": "Updated task details"
 }
+
+### List a task's child todos
+GET {{baseUrl}}/api/tasks/{{parentId}}/children?userId=demo-user
+
+### Create a child todo
+POST {{baseUrl}}/api/tasks/{{parentId}}/children?userId=demo-user
+
+### Get a child todo
+GET {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
+
+### Update a child todo
+PUT {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
+Content-Type: application/json
+
+{
+  "title": "Confirm review criteria",
+  "details": "Check the acceptance criteria with the project team"
+}
+
+### Delete a child todo
+DELETE {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
 
 ### Close a task
 POST {{baseUrl}}/api/tasks/todo-1/close?userId=demo-user

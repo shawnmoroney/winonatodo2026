@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, ListGroup } from 'react-bootstrap'
 
+export type ChildTodo = {
+  id: string
+  title: string
+  details: string
+}
+
 export type Todo = {
   id: string
   title: string
   details: string
+  children: ChildTodo[]
 }
 
 type DropTarget = {
