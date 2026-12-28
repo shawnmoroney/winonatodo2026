@@ -5,6 +5,7 @@ export type Todo = {
   id: string
   title: string
   details: string
+  deadlineDate: string | null
   children: Todo[]
   isClosed: boolean
 }
@@ -127,8 +128,14 @@ export function TaskList({
   return (
     <>
       <div className="sidebar-heading">
-        <p className="eyebrow">YOUR WORKSPACE</p>
-        <h1>My tasks</h1>
+        <div className="sidebar-brand">
+          <img
+            className="sidebar-logo"
+            src="/winona-it-logo.png"
+            alt="Winona IT"
+          />
+          <h1>Todo App</h1>
+        </div>
         <p className="task-count">
           {openTodos.length} {openTodos.length === 1 ? 'task' : 'tasks'}
         </p>

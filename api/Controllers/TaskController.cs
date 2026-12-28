@@ -80,9 +80,11 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
             return BadRequest("A userId query parameter is required.");
         if (HasEmptyParentId(parentId))
             return BadRequest("A parentId query parameter cannot be empty.");
+        if (parentId is not null && request.DeadlineDate is not null)
+            return BadRequest("A deadline date can only be set on a parent task.");
 
         return ToActionResult(taskStore.UpdateTask(
-            userId, id, request.Title, request.Details, parentId));
+            userId, id, request.Title, request.Details, request.DeadlineDate, parentId));
     }
 
     [HttpPost("{id}/close")]

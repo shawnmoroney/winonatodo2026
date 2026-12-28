@@ -6,6 +6,8 @@ public sealed record UpdateTaskRequest
     public required string Title { get; init; }
 
     public required string Details { get; init; }
+
+    public DateOnly? DeadlineDate { get; init; }
 }
 
 /// <summary>Specifies the ordering of a parent's child tasks.</summary>

@@ -87,6 +87,7 @@ export async function createTask(parentId?: string): Promise<Todo> {
     id,
     title: '',
     details: '',
+    deadlineDate: null,
     children: [],
     isClosed: false,
   }
@@ -131,6 +132,7 @@ export async function updateTask(
       body: JSON.stringify({
         title: todo.title,
         details: todo.details,
+        deadlineDate: todo.deadlineDate,
       }),
     },
     todo,

@@ -116,20 +116,25 @@
   padding: 0 0.4rem;
 }
 
-.eyebrow {
-  margin: 0 0 0.6rem;
-  color: #777e91;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.sidebar-logo {
+  display: block;
+  width: 5.5rem;
+  flex: 0 0 auto;
+  height: auto;
 }
 
 .sidebar-heading h1 {
   margin: 0;
+  white-space: nowrap;
   color: #20283a;
-  font-size: 1.45rem;
+  font-size: 1rem;
   font-weight: 700;
-  letter-spacing: -0.04em;
 }
 
 .task-count {
@@ -492,11 +497,16 @@
 }
 
 .title-input,
-.details-input {
+.details-input,
+.deadline-date-input {
   border-color: #e1e4ec;
   border-radius: 0.65rem;
   color: #273146;
   box-shadow: none;
+}
+
+.deadline-date-input {
+  max-width: 16rem;
 }
 
 .title-input {
@@ -731,7 +741,8 @@
 }
 
 .title-input:focus,
-.details-input:focus {
+.details-input:focus,
+.deadline-date-input:focus {
   border-color: #8998f1;
   box-shadow: 0 0 0 0.2rem rgb(68 89 215 / 12%);
 }
@@ -747,16 +758,8 @@
 
   .sidebar-heading {
     display: flex;
-    align-items: baseline;
-    gap: 0.65rem;
-  }
-
-  .sidebar-heading .eyebrow {
-    display: none;
-  }
-
-  .sidebar-heading h1 {
-    font-size: 1.25rem;
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .task-count {

@@ -6,5 +6,6 @@ public sealed record TaskItem(
     string Title,
     string Details,
     IReadOnlyList<TaskItem> Children,
-    bool IsClosed = false
+    bool IsClosed = false,
+    DateOnly? DeadlineDate = null
 );

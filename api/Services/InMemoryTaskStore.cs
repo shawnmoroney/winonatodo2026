@@ -131,10 +131,11 @@ public class InMemoryTaskStore
         string taskId,
         string title,
         string details,
+        DateOnly? deadlineDate,
         string? parentId)
     {
         return parentId is null
-            ? UpdateRootTask(userId, taskId, title, details)
+            ? UpdateRootTask(userId, taskId, title, details, deadlineDate)
             : UpdateChildTask(userId, parentId, taskId, title, details);
     }
 
@@ -142,7 +143,8 @@ public class InMemoryTaskStore
         string userId,
         string taskId,
         string title,
-        string details)
+        string details,
+        DateOnly? deadlineDate)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
@@ -157,7 +159,12 @@ public class InMemoryTaskStore
             if (tasks[taskIndex].IsClosed)
                 return TaskMutationResult<TaskItem>.Conflict();
 
-            var updatedTask = tasks[taskIndex] with { Title = title, Details = details };
+            var updatedTask = tasks[taskIndex] with
+            {
+                Title = title,
+                Details = details,
+                DeadlineDate = deadlineDate
+            };
             var updatedTasks = (TaskItem[])tasks.Clone();
             updatedTasks[taskIndex] = updatedTask;
 

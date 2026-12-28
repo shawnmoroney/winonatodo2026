@@ -26,7 +26,8 @@ Content-Type: application/json
 
 {
   "title": "Review project requirements",
-  "details": "Updated task details"
+  "details": "Updated task details",
+  "deadlineDate": "2026-12-31"
 }
 
 ### Update a child task

@@ -31,6 +31,19 @@ type DeleteConfirmation =
       title: string
     }
 
+function normalizeTodos(todos: Todo[]): Todo[] {
+  return todos.map((todo) => ({
+    ...todo,
+    deadlineDate: todo.deadlineDate ?? null,
+    children: (todo.children ?? []).map((child) => ({
+      ...child,
+      deadlineDate: child.deadlineDate ?? null,
+      children: child.children ?? [],
+      isClosed: child.isClosed ?? false,
+    })),
+  }))
+}
+
 function App() {
   const [todos, setTodos] = useState<Todo[]>([])
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(getSyncStatus())
@@ -77,9 +90,10 @@ function App() {
         hasHydratedRef.current = true
         if (localTodos) {
           hasLocalSnapshot = true
-          setTodos(localTodos)
+          const hydratedTodos = normalizeTodos(localTodos)
+          setTodos(hydratedTodos)
           setSelectedTodoId(
-            localTodos.find((todo) => !todo.isClosed)?.id ?? '',
+            hydratedTodos.find((todo) => !todo.isClosed)?.id ?? '',
           )
         }
 
@@ -88,14 +102,7 @@ function App() {
           await syncPendingRequests()
           if ((await getPendingRequestCount()) === 0) {
             const responseTodos = await loadTasks(controller.signal)
-            const loadedTodos = responseTodos.map((todo) => ({
-              ...todo,
-              children: (todo.children ?? []).map((child) => ({
-                ...child,
-                children: child.children ?? [],
-                isClosed: child.isClosed ?? false,
-              })),
-            }))
+            const loadedTodos = normalizeTodos(responseTodos)
             setTodos(loadedTodos)
             setSelectedTodoId(
               loadedTodos.find((todo) => !todo.isClosed)?.id ?? '',
@@ -218,7 +225,10 @@ function App() {
     (todo) => todo.id === selectedTodoId && !todo.isClosed,
   )
 
-  function updateSelectedTodo(field: 'title' | 'details', value: string) {
+  function updateSelectedTodo(
+    field: 'title' | 'details' | 'deadlineDate',
+    value: string | null,
+  ) {
     const updatedTodo = todos.find((todo) => todo.id === selectedTodoId)
     if (!updatedTodo) {
       return
