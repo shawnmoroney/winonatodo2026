@@ -1,18 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, ListGroup } from 'react-bootstrap'
 
-export type ChildTodo = {
-  id: string
-  title: string
-  details: string
-  isClosed: boolean
-}
-
 export type Todo = {
   id: string
   title: string
   details: string
-  children: ChildTodo[]
+  children: Todo[]
   isClosed: boolean
 }
 

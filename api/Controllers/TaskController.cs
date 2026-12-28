@@ -10,19 +10,21 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
 {
     [HttpGet]
     public ActionResult<IReadOnlyList<TaskItem>> GetTasks(
-        [FromQuery] string? userId
-    )
+        [FromQuery] string? userId,
+        [FromQuery] string? parentId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
 
-        return Ok(taskStore.GetTasks(userId));
+        var tasks = taskStore.GetTasks(userId, parentId);
+        return tasks is null ? NotFound() : Ok(tasks);
     }
 
     [HttpGet("closed")]
     public ActionResult<IReadOnlyList<TaskItem>> GetClosedTasks(
-        [FromQuery] string? userId
-    )
+        [FromQuery] string? userId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
@@ -30,165 +32,105 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         return Ok(taskStore.GetClosedTasks(userId));
     }
 
-    [HttpPost]
-    public ActionResult<TaskItem> CreateTask(
+    [HttpGet("{id}")]
+    public ActionResult<TaskItem> GetTask(
+        string id,
         [FromQuery] string? userId,
-        [FromQuery] string? taskId
-    )
+        [FromQuery] string? parentId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
 
-        var task = taskStore.CreateBlankTask(userId, taskId);
+        var task = taskStore.GetTask(userId, id, parentId);
+        return task is null ? NotFound() : Ok(task);
+    }
 
-        return CreatedAtAction(nameof(GetTasks), new { userId }, task);
+    [HttpPost]
+    public ActionResult<TaskItem> CreateTask(
+        [FromQuery] string? userId,
+        [FromQuery] string? parentId,
+        [FromQuery] string? taskId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
+
+        var result = taskStore.CreateTask(userId, parentId, taskId);
+        if (result.Status != TaskMutationStatus.Success)
+            return ToActionResult(result);
+
+        var task = result.Value!;
+        return CreatedAtAction(
+            nameof(GetTask),
+            new { id = task.Id, userId, parentId },
+            task);
     }
 
     [HttpPut("{id}")]
     public ActionResult<TaskItem> UpdateTask(
         string id,
         [FromQuery] string? userId,
-        [FromBody] UpdateTaskRequest request
-    )
+        [FromQuery] string? parentId,
+        [FromBody] UpdateTaskRequest request)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
 
-        return ToActionResult(
-            taskStore.UpdateTask(userId, id, request.Title, request.Details));
-    }
-
-    [HttpGet("{parentId}/children")]
-    public ActionResult<IReadOnlyList<ChildTaskItem>> GetChildTasks(
-        string parentId,
-        [FromQuery] string? userId
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        var children = taskStore.GetChildTasks(userId, parentId);
-
-        return children is null ? NotFound() : Ok(children);
-    }
-
-    [HttpGet("{parentId}/children/{childId}")]
-    public ActionResult<ChildTaskItem> GetChildTask(
-        string parentId,
-        string childId,
-        [FromQuery] string? userId
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        var child = taskStore.GetChildTask(userId, parentId, childId);
-
-        return child is null ? NotFound() : Ok(child);
-    }
-
-    [HttpPost("{parentId}/children")]
-    public ActionResult<ChildTaskItem> CreateChildTask(
-        string parentId,
-        [FromQuery] string? userId,
-        [FromQuery] string? childId
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        var result = taskStore.CreateChildTask(userId, parentId, childId);
-
-        if (result.Status != TaskMutationStatus.Success)
-            return ToActionResult(result);
-
-        var child = result.Value!;
-        return CreatedAtAction(
-            nameof(GetChildTask),
-            new { parentId, childId = child.Id, userId },
-            child);
-    }
-
-    [HttpPut("{parentId}/children/{childId}")]
-    public ActionResult<ChildTaskItem> UpdateChildTask(
-        string parentId,
-        string childId,
-        [FromQuery] string? userId,
-        [FromBody] UpdateTaskRequest request
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        return ToActionResult(taskStore.UpdateChildTask(
-            userId,
-            parentId,
-            childId,
-            request.Title,
-            request.Details));
-    }
-
-    [HttpPost("{parentId}/children/{childId}/close")]
-    public ActionResult<TaskItem> CloseChildTask(
-        string parentId,
-        string childId,
-        [FromQuery] string? userId
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        return ToActionResult(taskStore.CloseChildTask(userId, parentId, childId));
-    }
-
-    [HttpPut("{parentId}/children/reorder")]
-    public ActionResult<TaskItem> ReorderChildTasks(
-        string parentId,
-        [FromQuery] string? userId,
-        [FromBody] ReorderChildrenRequest request
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        return ToActionResult(
-            taskStore.ReorderChildTasks(userId, parentId, request.ChildIds));
-    }
-
-    [HttpDelete("{parentId}/children/{childId}")]
-    public ActionResult DeleteChildTask(
-        string parentId,
-        string childId,
-        [FromQuery] string? userId
-    )
-    {
-        if (string.IsNullOrWhiteSpace(userId))
-            return BadRequest("A userId query parameter is required.");
-
-        return ToActionResult(
-            taskStore.DeleteChildTask(userId, parentId, childId).Status
-        );
+        return ToActionResult(taskStore.UpdateTask(
+            userId, id, request.Title, request.Details, parentId));
     }
 
     [HttpPost("{id}/close")]
-    public ActionResult<TaskItem> CloseTask(string id, [FromQuery] string? userId)
+    public ActionResult<TaskItem> CloseTask(
+        string id,
+        [FromQuery] string? userId,
+        [FromQuery] string? parentId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
 
-        var task = taskStore.CloseTask(userId, id);
+        return ToActionResult(taskStore.CloseTask(userId, id, parentId));
+    }
 
-        return task is null ? NotFound() : Ok(task);
+    [HttpPut("reorder")]
+    public ActionResult<TaskItem> ReorderTasks(
+        [FromQuery] string? userId,
+        [FromQuery] string? parentId,
+        [FromBody] ReorderTasksRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            return BadRequest("A userId query parameter is required.");
+        if (string.IsNullOrWhiteSpace(parentId))
+            return BadRequest("A parentId query parameter is required.");
+
+        return ToActionResult(
+            taskStore.ReorderTasks(userId, parentId, request.TaskIds));
     }
 
     [HttpDelete("{id}")]
-    public ActionResult DeleteTask(string id, [FromQuery] string? userId)
+    public ActionResult DeleteTask(
+        string id,
+        [FromQuery] string? userId,
+        [FromQuery] string? parentId)
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
+        if (HasEmptyParentId(parentId))
+            return BadRequest("A parentId query parameter cannot be empty.");
 
-        return ToActionResult(taskStore.DeleteTask(userId, id).Status);
+        return ToActionResult(taskStore.DeleteTask(userId, id, parentId).Status);
     }
+
+    private bool HasEmptyParentId(string? parentId) =>
+        Request.Query.ContainsKey(nameof(parentId)) &&
+        string.IsNullOrWhiteSpace(parentId);
 
     private ActionResult<T> ToActionResult<T>(TaskMutationResult<T> result)
     {
@@ -215,7 +157,7 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
         {
             Status = StatusCodes.Status409Conflict,
             Title = "Conflict",
-            Detail = "The requested mutation is not allowed because the task or subtask is closed.",
+            Detail = "The requested mutation is not allowed because the task or one of its children is closed.",
             Instance = HttpContext.Request.Path
         });
 }

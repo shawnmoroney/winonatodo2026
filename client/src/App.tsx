@@ -14,15 +14,11 @@ import {
   type SyncStatus,
 } from './services/offlineSync'
 import {
-  closeChildTask,
   closeTask,
-  createChildTask,
   createTask,
-  deleteChildTask,
   deleteTask,
   loadTasks,
-  reorderChildTasks,
-  updateChildTask,
+  reorderTasks,
   updateTask,
 } from './services/tasksApi'
 
@@ -96,6 +92,7 @@ function App() {
               ...todo,
               children: (todo.children ?? []).map((child) => ({
                 ...child,
+                children: child.children ?? [],
                 isClosed: child.isClosed ?? false,
               })),
             }))
@@ -261,7 +258,7 @@ function App() {
         todo.id === selectedTodoId ? nextParentTodo : todo,
       ),
     )
-    queueSave(parentTodo.id, () => updateChildTask(parentTodo.id, nextChildTodo))
+    queueSave(parentTodo.id, () => updateTask(nextChildTodo, parentTodo.id))
   }
 
   function queueTaskSave(todo: Todo) {
@@ -325,7 +322,7 @@ function App() {
     setTaskError(null)
 
     try {
-      const createdChildTodo = await createChildTask(todoId)
+      const createdChildTodo = await createTask(todoId)
       setTodos((currentTodos) =>
         currentTodos.map((todo) =>
           todo.id === todoId
@@ -450,10 +447,7 @@ function App() {
           currentId === confirmation.todoId ? fallbackTodoId : currentId,
         )
       } else {
-        await deleteChildTask(
-          confirmation.parentTodoId,
-          confirmation.childTodoId,
-        )
+        await deleteTask(confirmation.childTodoId, confirmation.parentTodoId)
         setTodos((currentTodos) =>
           currentTodos.map((todo) =>
             todo.id === confirmation.parentTodoId
@@ -564,7 +558,21 @@ function App() {
 
     try {
       await saveQueueRef.current
-      const updatedParentTodo = await closeChildTask(parentTodo, childTodoId)
+      const closedChildTodo = await closeTask(childTodo, parentTodoId)
+      const children = [
+        ...parentTodo.children.filter(
+          (child) => !child.isClosed && child.id !== childTodoId,
+        ),
+        closedChildTodo,
+        ...parentTodo.children.filter((child) => child.isClosed),
+      ]
+      const updatedParentTodo: Todo = {
+        ...parentTodo,
+        children,
+        isClosed:
+          parentTodo.isClosed ||
+          (children.length > 0 && children.every((child) => child.isClosed)),
+      }
 
       setTodos((currentTodos) => {
         if (!updatedParentTodo.isClosed) {
@@ -686,10 +694,7 @@ function App() {
     )
     setTaskError(null)
     queueSave(parentTodoId, () =>
-      reorderChildTasks(
-        parentTodoId,
-        reorderedChildren.map((child) => child.id),
-      ),
+      reorderTasks(parentTodoId, reorderedChildren.map((child) => child.id)),
     )
   }
 

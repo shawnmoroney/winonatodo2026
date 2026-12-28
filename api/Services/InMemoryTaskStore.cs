@@ -1,21 +1,7 @@
 using System.Collections.Concurrent;
+using Api.Contracts;
 
 namespace Api.Services;
-
-public sealed record ChildTaskItem(
-    string Id,
-    string Title,
-    string Details,
-    bool IsClosed = false
-);
-
-public sealed record TaskItem(
-    string Id,
-    string Title,
-    string Details,
-    IReadOnlyList<ChildTaskItem> Children,
-    bool IsClosed = false
-);
 
 public enum TaskMutationStatus
 {
@@ -49,9 +35,9 @@ public class InMemoryTaskStore
                 "Review project requirements",
                 "",
                 [
-                    new("todo-1-child-1", "Identify project goals", "List the outcomes this project needs to achieve."),
-                    new("todo-1-child-2", "Confirm project scope", "Note what is included and what is out of scope."),
-                    new("todo-1-child-3", "Review acceptance criteria", "Check how completion and success will be measured.")
+                    new("todo-1-child-1", "Identify project goals", "List the outcomes this project needs to achieve.", []),
+                    new("todo-1-child-2", "Confirm project scope", "Note what is included and what is out of scope.", []),
+                    new("todo-1-child-3", "Review acceptance criteria", "Check how completion and success will be measured.", [])
                 ]
             ),
             new(
@@ -59,9 +45,9 @@ public class InMemoryTaskStore
                 "Prepare a first draft",
                 "",
                 [
-                    new("todo-2-child-1", "Outline the draft", "Organize the main sections and ideas."),
-                    new("todo-2-child-2", "Write the first version", "Turn the outline into a complete initial draft."),
-                    new("todo-2-child-3", "Review the draft", "Check clarity, completeness, and consistency.")
+                    new("todo-2-child-1", "Outline the draft", "Organize the main sections and ideas.", []),
+                    new("todo-2-child-2", "Write the first version", "Turn the outline into a complete initial draft.", []),
+                    new("todo-2-child-3", "Review the draft", "Check clarity, completeness, and consistency.", [])
                 ]
             ),
             new(
@@ -69,19 +55,43 @@ public class InMemoryTaskStore
                 "Plan the next steps",
                 "",
                 [
-                    new("todo-3-child-1", "List follow-up tasks", "Capture the work needed to move forward."),
-                    new("todo-3-child-2", "Assign owners and dates", "Identify who will handle each task and when."),
-                    new("todo-3-child-3", "Schedule a check-in", "Choose a time to review progress and adjust the plan.")
+                    new("todo-3-child-1", "List follow-up tasks", "Capture the work needed to move forward.", []),
+                    new("todo-3-child-2", "Assign owners and dates", "Identify who will handle each task and when.", []),
+                    new("todo-3-child-3", "Schedule a check-in", "Choose a time to review progress and adjust the plan.", [])
                 ]
             )
         ],
     };
 
-    public IReadOnlyList<TaskItem> GetTasks(string userId) =>
+    public IReadOnlyList<TaskItem> GetRootTasks(string userId) =>
         _tasks.TryGetValue(userId, out var tasks) ? tasks : [];
 
     public IReadOnlyList<TaskItem> GetClosedTasks(string userId) =>
-        GetTasks(userId).Where(task => task.IsClosed).ToArray();
+        GetRootTasks(userId).Where(task => task.IsClosed).ToArray();
+
+    public IReadOnlyList<TaskItem>? GetTasks(string userId, string? parentId) =>
+        parentId is null
+            ? GetRootTasks(userId)
+            : FindOpenTask(userId, parentId)?.Children;
+
+    public TaskItem? GetTask(string userId, string taskId, string? parentId) =>
+        parentId is null
+            ? GetRootTasks(userId).FirstOrDefault(
+                task => string.Equals(task.Id, taskId, StringComparison.Ordinal))
+            : FindOpenTask(userId, parentId)?.Children.FirstOrDefault(
+                task => string.Equals(task.Id, taskId, StringComparison.Ordinal));
+
+    public TaskMutationResult<TaskItem> CreateTask(
+        string userId,
+        string? parentId,
+        string? taskId = null)
+    {
+        if (parentId is null)
+            return TaskMutationResult<TaskItem>.Success(
+                CreateBlankTask(userId, taskId));
+
+        return CreateChildTask(userId, parentId, taskId);
+    }
 
     public TaskItem CreateBlankTask(string userId, string? taskId = null)
     {
@@ -120,6 +130,18 @@ public class InMemoryTaskStore
         string userId,
         string taskId,
         string title,
+        string details,
+        string? parentId)
+    {
+        return parentId is null
+            ? UpdateRootTask(userId, taskId, title, details)
+            : UpdateChildTask(userId, parentId, taskId, title, details);
+    }
+
+    private TaskMutationResult<TaskItem> UpdateRootTask(
+        string userId,
+        string taskId,
+        string title,
         string details)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
@@ -146,15 +168,7 @@ public class InMemoryTaskStore
         return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public IReadOnlyList<ChildTaskItem>? GetChildTasks(string userId, string parentId) =>
-        FindOpenTask(userId, parentId)?.Children;
-
-    public ChildTaskItem? GetChildTask(string userId, string parentId, string childId) =>
-        FindOpenTask(userId, parentId)?.Children.FirstOrDefault(
-          child => string.Equals(child.Id, childId, StringComparison.Ordinal)
-    );
-
-    public TaskMutationResult<ChildTaskItem> CreateChildTask(
+    private TaskMutationResult<TaskItem> CreateChildTask(
         string userId,
         string parentId,
         string? childId = null)
@@ -169,16 +183,16 @@ public class InMemoryTaskStore
                 tasks,
                 task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return TaskMutationResult<ChildTaskItem>.NotFound();
+                return TaskMutationResult<TaskItem>.NotFound();
             if (tasks[parentIndex].IsClosed)
-                return TaskMutationResult<ChildTaskItem>.Conflict();
+                return TaskMutationResult<TaskItem>.Conflict();
 
             var existingChild = tasks[parentIndex].Children.FirstOrDefault(
                 item => string.Equals(item.Id, id, StringComparison.Ordinal));
             if (existingChild is not null)
-                return TaskMutationResult<ChildTaskItem>.Success(existingChild);
+                return TaskMutationResult<TaskItem>.Success(existingChild);
 
-            var child = new ChildTaskItem(id, string.Empty, string.Empty);
+            var child = new TaskItem(id, string.Empty, string.Empty, []);
             var updatedParent = tasks[parentIndex] with
             {
                 Children = [child, .. tasks[parentIndex].Children]
@@ -190,13 +204,13 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return TaskMutationResult<ChildTaskItem>.Success(child);
+                return TaskMutationResult<TaskItem>.Success(child);
         }
 
-        return TaskMutationResult<ChildTaskItem>.NotFound();
+        return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public TaskMutationResult<ChildTaskItem> UpdateChildTask(
+    private TaskMutationResult<TaskItem> UpdateChildTask(
         string userId,
         string parentId,
         string childId,
@@ -210,19 +224,19 @@ public class InMemoryTaskStore
                 tasks,
                 task => string.Equals(task.Id, parentId, StringComparison.Ordinal));
             if (parentIndex < 0)
-                return TaskMutationResult<ChildTaskItem>.NotFound();
+                return TaskMutationResult<TaskItem>.NotFound();
 
             var parent = tasks[parentIndex];
             if (parent.IsClosed)
-                return TaskMutationResult<ChildTaskItem>.Conflict();
+                return TaskMutationResult<TaskItem>.Conflict();
 
             var childIndex = Array.FindIndex(
                 parent.Children.ToArray(),
                 child => string.Equals(child.Id, childId, StringComparison.Ordinal));
             if (childIndex < 0)
-                return TaskMutationResult<ChildTaskItem>.NotFound();
+                return TaskMutationResult<TaskItem>.NotFound();
             if (parent.Children[childIndex].IsClosed)
-                return TaskMutationResult<ChildTaskItem>.Conflict();
+                return TaskMutationResult<TaskItem>.Conflict();
 
             var updatedChild = parent.Children[childIndex] with { Title = title, Details = details };
             var updatedChildren = parent.Children.ToArray();
@@ -235,13 +249,27 @@ public class InMemoryTaskStore
                     userId,
                     updatedTasks,
                     tasks))
-                return TaskMutationResult<ChildTaskItem>.Success(updatedChild);
+                return TaskMutationResult<TaskItem>.Success(updatedChild);
         }
 
-        return TaskMutationResult<ChildTaskItem>.NotFound();
+        return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public TaskMutationResult<TaskItem> CloseChildTask(
+    public TaskMutationResult<TaskItem> CloseTask(
+        string userId,
+        string taskId,
+        string? parentId)
+    {
+        if (parentId is not null)
+            return CloseChildTask(userId, parentId, taskId);
+
+        var closedTask = CloseRootTask(userId, taskId);
+        return closedTask is null
+            ? TaskMutationResult<TaskItem>.NotFound()
+            : TaskMutationResult<TaskItem>.Success(closedTask);
+    }
+
+    private TaskMutationResult<TaskItem> CloseChildTask(
         string userId,
         string parentId,
         string childId
@@ -261,7 +289,7 @@ public class InMemoryTaskStore
             if (child is null)
                 return TaskMutationResult<TaskItem>.NotFound();
             if (child.IsClosed)
-                return TaskMutationResult<TaskItem>.Success(parent);
+                return TaskMutationResult<TaskItem>.Success(child);
             if (parent.IsClosed)
                 return TaskMutationResult<TaskItem>.Conflict();
 
@@ -285,16 +313,16 @@ public class InMemoryTaskStore
             updatedTasks[parentIndex] = updatedParent;
 
             if (_tasks.TryUpdate(userId, updatedTasks, tasks))
-                return TaskMutationResult<TaskItem>.Success(updatedParent);
+                return TaskMutationResult<TaskItem>.Success(closedChild);
         }
 
         return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public TaskMutationResult<TaskItem> ReorderChildTasks(
+    public TaskMutationResult<TaskItem> ReorderTasks(
         string userId,
         string parentId,
-        string[] childIds)
+        string[] taskIds)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
@@ -306,18 +334,18 @@ public class InMemoryTaskStore
 
             var parent = tasks[parentIndex];
             if (parent.IsClosed ||
-                childIds.Any(childId => parent.Children.Any(
+                taskIds.Any(taskId => parent.Children.Any(
                     child => child.IsClosed &&
-                        string.Equals(child.Id, childId, StringComparison.Ordinal))))
+                        string.Equals(child.Id, taskId, StringComparison.Ordinal))))
             {
                 return TaskMutationResult<TaskItem>.Conflict();
             }
 
-            var reorderedChildren = childIds
-                .Select(childId => parent.Children.FirstOrDefault(
-                    child => string.Equals(child.Id, childId, StringComparison.Ordinal)))
+            var reorderedChildren = taskIds
+                .Select(taskId => parent.Children.FirstOrDefault(
+                    child => string.Equals(child.Id, taskId, StringComparison.Ordinal)))
                 .Where(child => child is not null)
-                .Cast<ChildTaskItem>()
+                .Cast<TaskItem>()
                 .ToList();
 
             foreach (var child in parent.Children)
@@ -346,7 +374,7 @@ public class InMemoryTaskStore
         return TaskMutationResult<TaskItem>.NotFound();
     }
 
-    public TaskMutationResult<bool> DeleteChildTask(
+    private TaskMutationResult<bool> DeleteChildTask(
         string userId,
         string parentId,
         string childId
@@ -404,7 +432,7 @@ public class InMemoryTaskStore
                     string.Equals(task.Id, taskId, StringComparison.Ordinal))
             : null;
 
-    public TaskItem? CloseTask(string userId, string taskId)
+    private TaskItem? CloseRootTask(string userId, string taskId)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {
@@ -436,7 +464,17 @@ public class InMemoryTaskStore
         return null;
     }
 
-    public TaskMutationResult<bool> DeleteTask(string userId, string taskId)
+    public TaskMutationResult<bool> DeleteTask(
+        string userId,
+        string taskId,
+        string? parentId)
+    {
+        return parentId is null
+            ? DeleteRootTask(userId, taskId)
+            : DeleteChildTask(userId, parentId, taskId);
+    }
+
+    private TaskMutationResult<bool> DeleteRootTask(string userId, string taskId)
     {
         while (_tasks.TryGetValue(userId, out var tasks))
         {

@@ -1,15 +1,27 @@
 @baseUrl = http://localhost:5281
 @parentId = todo-1
-@childId = replace-with-created-child-id
+@taskId = todo-1-child-1
 
-### Create a blank task for a user
-POST {{baseUrl}}/api/tasks?userId=demo-user
+### Create a top-level task
+POST {{baseUrl}}/api/tasks?userId=demo-user&taskId=todo-new
 
-### List all tasks, including closed tasks
+### List top-level tasks, including closed tasks
 GET {{baseUrl}}/api/tasks?userId=demo-user
 
-### Save an existing task
-PUT {{baseUrl}}/api/tasks/todo-1?userId=demo-user
+### List a task's children
+GET {{baseUrl}}/api/tasks?userId=demo-user&parentId={{parentId}}
+
+### Create a child task
+POST {{baseUrl}}/api/tasks?userId=demo-user&parentId={{parentId}}&taskId=todo-new-child
+
+### Get a top-level task
+GET {{baseUrl}}/api/tasks/{{parentId}}?userId=demo-user
+
+### Get a child task
+GET {{baseUrl}}/api/tasks/{{taskId}}?userId=demo-user&parentId={{parentId}}
+
+### Update a top-level task
+PUT {{baseUrl}}/api/tasks/{{parentId}}?userId=demo-user
 Content-Type: application/json
 
 {
@@ -17,17 +29,8 @@ Content-Type: application/json
   "details": "Updated task details"
 }
 
-### List a task's child todos
-GET {{baseUrl}}/api/tasks/{{parentId}}/children?userId=demo-user
-
-### Create a child todo
-POST {{baseUrl}}/api/tasks/{{parentId}}/children?userId=demo-user
-
-### Get a child todo
-GET {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
-
-### Update a child todo
-PUT {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
+### Update a child task
+PUT {{baseUrl}}/api/tasks/{{taskId}}?userId=demo-user&parentId={{parentId}}
 Content-Type: application/json
 
 {
@@ -35,17 +38,25 @@ Content-Type: application/json
   "details": "Check the acceptance criteria with the project team"
 }
 
-### Close a child todo
-POST {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}/close?userId=demo-user
+### Reorder children
+PUT {{baseUrl}}/api/tasks/reorder?userId=demo-user&parentId={{parentId}}
+Content-Type: application/json
 
-### Delete a child todo
-DELETE {{baseUrl}}/api/tasks/{{parentId}}/children/{{childId}}?userId=demo-user
+{
+  "taskIds": ["todo-1-child-2", "todo-1-child-1"]
+}
 
-### Close a task
-POST {{baseUrl}}/api/tasks/todo-1/close?userId=demo-user
+### Close a child task
+POST {{baseUrl}}/api/tasks/{{taskId}}/close?userId=demo-user&parentId={{parentId}}
 
-### Get closed tasks only (compatibility filter)
+### Delete a child task
+DELETE {{baseUrl}}/api/tasks/{{taskId}}?userId=demo-user&parentId={{parentId}}
+
+### Close a top-level task
+POST {{baseUrl}}/api/tasks/{{parentId}}/close?userId=demo-user
+
+### Get closed top-level tasks only
 GET {{baseUrl}}/api/tasks/closed?userId=demo-user
 
-### Delete an existing task
-DELETE {{baseUrl}}/api/tasks/todo-1?userId=demo-user
+### Delete a top-level task
+DELETE {{baseUrl}}/api/tasks/{{parentId}}?userId=demo-user

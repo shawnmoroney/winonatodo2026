@@ -1,4 +1,4 @@
-import type { ChildTodo, Todo } from '../components/TaskList'
+import type { Todo } from '../components/TaskList'
 import { enqueueRequest } from './offlineSync'
 
 const userId = 'demo-user'
@@ -65,15 +65,23 @@ function createId(): string {
   return `todo-${crypto.randomUUID().replaceAll('-', '')}`
 }
 
+function taskQuery(parentId?: string): string {
+  const query = new URLSearchParams({ userId })
+  if (parentId !== undefined) {
+    query.set('parentId', parentId)
+  }
+  return query.toString()
+}
+
 export async function loadTasks(signal?: AbortSignal): Promise<Todo[]> {
   return request<Todo[]>(
-    `/api/tasks?userId=${encodeURIComponent(userId)}`,
+    `/api/tasks?${taskQuery()}`,
     { signal },
     [],
   )
 }
 
-export async function createTask(): Promise<Todo> {
+export async function createTask(parentId?: string): Promise<Todo> {
   const id = createId()
   const fallback: Todo = {
     id,
@@ -83,61 +91,40 @@ export async function createTask(): Promise<Todo> {
     isClosed: false,
   }
   return request(
-    `/api/tasks?userId=${encodeURIComponent(userId)}&taskId=${encodeURIComponent(id)}`,
+    `/api/tasks?${taskQuery(parentId)}&taskId=${encodeURIComponent(id)}`,
     { method: 'POST' },
     fallback,
   )
 }
 
-export async function closeTask(todo: Todo): Promise<Todo> {
+export async function closeTask(
+  todo: Todo,
+  parentId?: string,
+): Promise<Todo> {
   return request(
-    `/api/tasks/${encodeURIComponent(todo.id)}/close?userId=${encodeURIComponent(userId)}`,
+    `/api/tasks/${encodeURIComponent(todo.id)}/close?${taskQuery(parentId)}`,
     { method: 'POST' },
     { ...todo, isClosed: true },
   )
 }
 
-export async function closeChildTask(
-  parent: Todo,
-  childId: string,
-): Promise<Todo> {
-  const child = parent.children.find((item) => item.id === childId)
-  if (!child) {
-    throw new Error(`Subtask ${childId} was not found in task ${parent.id}.`)
-  }
-
-  const closedChild = { ...child, isClosed: true }
-  const children = [
-    ...parent.children.filter((item) => !item.isClosed && item.id !== childId),
-    closedChild,
-    ...parent.children.filter((item) => item.isClosed),
-  ]
-  const fallback: Todo = {
-    ...parent,
-    children,
-    isClosed:
-      parent.isClosed ||
-      (children.length > 0 && children.every((item) => item.isClosed)),
-  }
-
-  return request(
-    `/api/tasks/${encodeURIComponent(parent.id)}/children/${encodeURIComponent(childId)}/close?userId=${encodeURIComponent(userId)}`,
-    { method: 'POST' },
-    fallback,
-  )
-}
-
-export async function deleteTask(taskId: string): Promise<void> {
+export async function deleteTask(
+  taskId: string,
+  parentId?: string,
+): Promise<void> {
   await request(
-    `/api/tasks/${encodeURIComponent(taskId)}?userId=${encodeURIComponent(userId)}`,
+    `/api/tasks/${encodeURIComponent(taskId)}?${taskQuery(parentId)}`,
     { method: 'DELETE' },
     undefined,
   )
 }
 
-export async function updateTask(todo: Todo): Promise<Todo> {
+export async function updateTask(
+  todo: Todo,
+  parentId?: string,
+): Promise<Todo> {
   return request(
-    `/api/tasks/${encodeURIComponent(todo.id)}?userId=${encodeURIComponent(userId)}`,
+    `/api/tasks/${encodeURIComponent(todo.id)}?${taskQuery(parentId)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -150,62 +137,16 @@ export async function updateTask(todo: Todo): Promise<Todo> {
   )
 }
 
-export async function updateChildTask(
+export async function reorderTasks(
   parentId: string,
-  childTodo: ChildTodo,
-): Promise<ChildTodo> {
-  return request(
-    `/api/tasks/${encodeURIComponent(parentId)}/children/${encodeURIComponent(childTodo.id)}?userId=${encodeURIComponent(userId)}`,
+  taskIds: string[],
+): Promise<void> {
+  await request(
+    `/api/tasks/reorder?${taskQuery(parentId)}`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: childTodo.title,
-        details: childTodo.details,
-      }),
-    },
-    childTodo,
-  )
-}
-
-export async function deleteChildTask(
-  parentId: string,
-  childId: string,
-): Promise<void> {
-  await request(
-    `/api/tasks/${encodeURIComponent(parentId)}/children/${encodeURIComponent(childId)}?userId=${encodeURIComponent(userId)}`,
-    { method: 'DELETE' },
-    undefined,
-  )
-}
-
-export async function createChildTask(
-  parentId: string,
-): Promise<ChildTodo> {
-  const id = createId()
-  const fallback: ChildTodo = {
-    id,
-    title: '',
-    details: '',
-    isClosed: false,
-  }
-  return request(
-    `/api/tasks/${encodeURIComponent(parentId)}/children?userId=${encodeURIComponent(userId)}&childId=${encodeURIComponent(id)}`,
-    { method: 'POST' },
-    fallback,
-  )
-}
-
-export async function reorderChildTasks(
-  parentId: string,
-  childIds: string[],
-): Promise<void> {
-  await request(
-    `/api/tasks/${encodeURIComponent(parentId)}/children/reorder?userId=${encodeURIComponent(userId)}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ childIds }),
+      body: JSON.stringify({ taskIds }),
     },
     undefined,
   )

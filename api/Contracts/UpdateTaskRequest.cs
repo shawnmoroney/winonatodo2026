@@ -1,5 +1,6 @@
 namespace Api.Contracts;
 
+/// <summary>Contains the editable fields for a task.</summary>
 public sealed record UpdateTaskRequest
 {
     public required string Title { get; init; }
@@ -7,7 +8,8 @@ public sealed record UpdateTaskRequest
     public required string Details { get; init; }
 }
 
-public sealed record ReorderChildrenRequest
+/// <summary>Specifies the ordering of a parent's child tasks.</summary>
+public sealed record ReorderTasksRequest
 {
-    public required string[] ChildIds { get; init; }
+    public required string[] TaskIds { get; init; }
 }

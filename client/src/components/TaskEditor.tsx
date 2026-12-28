@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { DragEvent } from 'react'
 import { Button, Card, Form, ListGroup } from 'react-bootstrap'
-import type { ChildTodo, Todo } from './TaskList'
+import type { Todo } from './TaskList'
 
 type TaskEditorProps = {
   selectedTodo: Todo | undefined
@@ -330,7 +330,7 @@ export function TaskEditor({
 }
 
 type ChildTodoFieldsProps = {
-  childTodo: ChildTodo
+  childTodo: Todo
   disabled: boolean
   isDeleting: boolean
   isClosing: boolean
