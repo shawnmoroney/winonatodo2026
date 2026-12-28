@@ -44,11 +44,20 @@ function normalizeTodos(todos: Todo[]): Todo[] {
   }))
 }
 
+function getLocalDateString(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 function App() {
   const [todos, setTodos] = useState<Todo[]>([])
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+  const today = getLocalDateString(currentTime)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(getSyncStatus())
   const [syncToast, setSyncToast] = useState<{
-    kind: 'error' | 'offline' | 'syncing' | 'success'
+    kind: 'online' | 'offline'
     message: string
   } | null>(null)
   const [selectedTodoId, setSelectedTodoId] = useState('')
@@ -79,6 +88,14 @@ function App() {
   const hasHydratedRef = useRef(false)
   const syncToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const previousSyncStatusRef = useRef<SyncStatus | null>(null)
+
+  useEffect(() => {
+    const timerId = window.setInterval(() => {
+      setCurrentTime(new Date())
+    }, 60_000)
+
+    return () => window.clearInterval(timerId)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -147,60 +164,28 @@ function App() {
     const previousStatus = previousSyncStatusRef.current
     previousSyncStatusRef.current = syncStatus
 
-    let toast: {
-      kind: 'error' | 'offline' | 'syncing' | 'success'
-      message: string
-    } | null = null
-
-    if (syncStatus.error) {
-      toast = {
-        kind: 'error',
-        message: `Sync issue: ${syncStatus.error}`,
-      }
-    } else if (!syncStatus.online) {
-      toast = {
-        kind: 'offline',
-        message: 'Offline - changes are saved on this device.',
-      }
-    } else if (syncStatus.syncing) {
-      toast = {
-        kind: 'syncing',
-        message: `Syncing ${syncStatus.pendingCount} pending ${
-          syncStatus.pendingCount === 1 ? 'change' : 'changes'
-        }...`,
-      }
-    } else if (syncStatus.pendingCount > 0) {
-      toast = {
-        kind: 'offline',
-        message: `${syncStatus.pendingCount} ${
-          syncStatus.pendingCount === 1 ? 'change' : 'changes'
-        } waiting to sync.`,
-      }
-    } else if (
-      previousStatus &&
-      (previousStatus.syncing ||
-        previousStatus.pendingCount > 0 ||
-        previousStatus.error ||
-        !previousStatus.online)
-    ) {
-      toast = {
-        kind: 'success',
-        message: 'All changes synced.',
-      }
+    if (!previousStatus || previousStatus.online === syncStatus.online) {
+      return
     }
 
     if (syncToastTimerRef.current) {
       clearTimeout(syncToastTimerRef.current)
     }
 
+    const toast = syncStatus.online
+      ? { kind: 'online' as const, message: 'Back online.' }
+      : {
+          kind: 'offline' as const,
+          message: 'Offline - changes are saved on this device.',
+        }
     setSyncToast(toast)
-    if (toast) {
-      syncToastTimerRef.current = setTimeout(() => {
-        setSyncToast(null)
-        syncToastTimerRef.current = null
-      }, toast.kind === 'error' ? 6000 : 4000)
-    }
+    syncToastTimerRef.current = setTimeout(() => {
+      setSyncToast(null)
+      syncToastTimerRef.current = null
+    }, 4000)
+  }, [syncStatus])
 
+  useEffect(() => {
     return () => {
       if (syncToastTimerRef.current) {
         clearTimeout(syncToastTimerRef.current)
@@ -714,6 +699,7 @@ function App() {
         <Col xs={12} md={3} lg={2} className="task-sidebar">
           <TaskList
             todos={todos}
+            today={today}
             selectedTodoId={selectedTodoId}
             onAddTodo={addTodo}
             onSelectTodo={selectTodo}
@@ -730,6 +716,7 @@ function App() {
         <Col xs={12} md={9} lg={10} className="task-editor">
           <TaskEditor
             selectedTodo={selectedTodo}
+            today={today}
             closedTaskMessage={closedTaskMessage}
             onUpdateTodo={updateSelectedTodo}
             onUpdateChildTodo={updateChildTodo}
@@ -756,8 +743,8 @@ function App() {
       {syncToast && (
         <div
           className={`sync-toast sync-toast-${syncToast.kind}`}
-          role={syncToast.kind === 'error' ? 'alert' : 'status'}
-          aria-live={syncToast.kind === 'error' ? 'assertive' : 'polite'}
+          role="status"
+          aria-live="polite"
         >
           {syncToast.message}
         </div>

@@ -5,6 +5,7 @@ import type { Todo } from './TaskList'
 
 type TaskEditorProps = {
   selectedTodo: Todo | undefined
+  today: string
   closedTaskMessage: string | null
   onUpdateTodo: (
     field: 'title' | 'details' | 'deadlineDate',
@@ -35,6 +36,7 @@ type TaskEditorProps = {
 
 export function TaskEditor({
   selectedTodo,
+  today,
   closedTaskMessage,
   onUpdateTodo,
   onUpdateChildTodo,
@@ -122,7 +124,13 @@ export function TaskEditor({
             <div className="task-editor-content">
               <Form onSubmit={(event) => event.preventDefault()}>
                 <Form.Group controlId="todo-deadline-date" className="mb-3">
-                  <Form.Label className="field-label">Deadline Date</Form.Label>
+                  <Form.Label className="field-label">
+                    Deadline Date
+                    {selectedTodo.deadlineDate &&
+                      selectedTodo.deadlineDate < today && (
+                        <span className="past-due-indicator">Past Due</span>
+                      )}
+                  </Form.Label>
                   <Form.Control
                     type="date"
                     className="deadline-date-input"

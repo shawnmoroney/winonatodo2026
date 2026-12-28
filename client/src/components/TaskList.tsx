@@ -23,6 +23,7 @@ type ContextMenu = {
 
 type TaskListProps = {
   todos: Todo[]
+  today: string
   selectedTodoId: string
   onAddTodo: () => void
   onSelectTodo: (todoId: string) => void
@@ -79,6 +80,7 @@ function getSubtaskProgress(todo: Todo) {
 
 export function TaskList({
   todos,
+  today,
   selectedTodoId,
   onAddTodo,
   onSelectTodo,
@@ -180,6 +182,10 @@ export function TaskList({
         {openTodos.map((todo) => {
           const progress = getSubtaskProgress(todo)
           const title = todo.title || 'Untitled task'
+          const isPastDue =
+            todo.deadlineDate !== null &&
+            todo.deadlineDate !== '' &&
+            todo.deadlineDate < today
 
           return (
             <ListGroup.Item
@@ -189,6 +195,7 @@ export function TaskList({
               draggable
               className={[
                 'task-list-item',
+                isPastDue ? 'is-past-due' : '',
                 draggedTodoId === todo.id ? 'is-dragging' : '',
                 dropTarget?.id === todo.id
                   ? `drop-${dropTarget.position}`
@@ -266,7 +273,7 @@ export function TaskList({
               <button
                 className="task-select-button"
                 type="button"
-                aria-label={`${title}${progress ? `, ${progress.description}` : ''}, select or drag to reorder`}
+                aria-label={`${title}${isPastDue ? ', Past Due' : ''}${progress ? `, ${progress.description}` : ''}, select or drag to reorder`}
                 aria-pressed={todo.id === selectedTodoId}
                 onClick={() => {
                   if (suppressClickAfterDrag.current) {

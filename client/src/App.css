@@ -21,22 +21,16 @@
   animation: sync-toast-enter 160ms ease-out;
 }
 
-.sync-toast-error {
-  border-color: #efc2c7;
-  background: #fff5f5;
-  color: #8f1d29;
+.sync-toast-online {
+  border-color: #c7dfcf;
+  background: #f3faf5;
+  color: #245c35;
 }
 
 .sync-toast-offline {
   border-color: #ead99d;
   background: #fffaf0;
   color: #765c17;
-}
-
-.sync-toast-success {
-  border-color: #c7dfcf;
-  background: #f3faf5;
-  color: #245c35;
 }
 
 @keyframes sync-toast-enter {
@@ -281,6 +275,12 @@
   color: #3549b8;
 }
 
+.task-list-item.list-group-item.is-past-due {
+  border-color: #f1bfc3;
+  background: #fff0f0;
+  color: #842029;
+}
+
 .task-list-item.list-group-item:active {
   cursor: grabbing;
 }
@@ -494,6 +494,12 @@
   color: #333c50;
   font-size: 0.86rem;
   font-weight: 600;
+}
+
+.past-due-indicator {
+  margin-left: 0.6rem;
+  color: #b02a37;
+  font-weight: 700;
 }
 
 .title-input,
