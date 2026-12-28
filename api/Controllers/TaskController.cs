@@ -31,12 +31,15 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
     }
 
     [HttpPost]
-    public ActionResult<TaskItem> CreateTask([FromQuery] string? userId)
+    public ActionResult<TaskItem> CreateTask(
+        [FromQuery] string? userId,
+        [FromQuery] string? taskId
+    )
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var task = taskStore.CreateBlankTask(userId);
+        var task = taskStore.CreateBlankTask(userId, taskId);
 
         return CreatedAtAction(nameof(GetTasks), new { userId }, task);
     }
@@ -87,13 +90,14 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
     [HttpPost("{parentId}/children")]
     public ActionResult<ChildTaskItem> CreateChildTask(
         string parentId,
-        [FromQuery] string? userId
+        [FromQuery] string? userId,
+        [FromQuery] string? childId
     )
     {
         if (string.IsNullOrWhiteSpace(userId))
             return BadRequest("A userId query parameter is required.");
 
-        var result = taskStore.CreateChildTask(userId, parentId);
+        var result = taskStore.CreateChildTask(userId, parentId, childId);
 
         if (result.Status != TaskMutationStatus.Success)
             return ToActionResult(result);
@@ -162,7 +166,8 @@ public class TaskController(InMemoryTaskStore taskStore) : ControllerBase
             return BadRequest("A userId query parameter is required.");
 
         return ToActionResult(
-            taskStore.DeleteChildTask(userId, parentId, childId).Status);
+            taskStore.DeleteChildTask(userId, parentId, childId).Status
+        );
     }
 
     [HttpPost("{id}/close")]

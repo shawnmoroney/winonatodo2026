@@ -113,7 +113,7 @@ export function TaskEditor({
                 disabled={isDeleting}
                 onClick={() => onDeleteTodo(selectedTodo.id)}
               >
-                {isDeleting ? 'Deleting...' : 'Delete task'}
+                {isDeleting ? 'Deleting...' : 'Delete Task'}
               </Button>
             </div>
             <div className="task-editor-content">

@@ -3,6 +3,53 @@
   background: #f5f6fa;
 }
 
+.sync-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1050;
+  max-width: min(24rem, calc(100vw - 2.5rem));
+  padding: 0.8rem 1rem;
+  border: 1px solid #dfe3ec;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #343d51;
+  box-shadow: 0 10px 30px rgb(32 40 58 / 18%);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+  animation: sync-toast-enter 160ms ease-out;
+}
+
+.sync-toast-error {
+  border-color: #efc2c7;
+  background: #fff5f5;
+  color: #8f1d29;
+}
+
+.sync-toast-offline {
+  border-color: #ead99d;
+  background: #fffaf0;
+  color: #765c17;
+}
+
+.sync-toast-success {
+  border-color: #c7dfcf;
+  background: #f3faf5;
+  color: #245c35;
+}
+
+@keyframes sync-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .task-closed-message {
   max-width: 38rem;
   margin: clamp(2rem, 8vh, 6rem) auto;
@@ -401,6 +448,13 @@
   text-align: left;
   cursor: text;
   overflow-wrap: anywhere;
+  transition: background-color 120ms ease;
+}
+
+.inline-title-display:hover:not(:disabled) {
+  border-radius: 0.2rem;
+  background-color: #f2f3f7;
+  cursor: text;
 }
 
 .inline-title-display:focus-visible {

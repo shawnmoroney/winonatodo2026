@@ -4,18 +4,27 @@ import './App.css'
 import { TaskEditor } from './components/TaskEditor'
 import { TaskList, type Todo } from './components/TaskList'
 import {
+  getPendingRequestCount,
+  getSyncStatus,
+  loadTaskSnapshot,
+  refreshSyncStatus,
+  saveTaskSnapshot,
+  subscribeToSyncStatus,
+  syncPendingRequests,
+  type SyncStatus,
+} from './services/offlineSync'
+import {
   closeChildTask,
   closeTask,
   createChildTask,
   createTask,
   deleteChildTask,
   deleteTask,
+  loadTasks,
   reorderChildTasks,
   updateChildTask,
   updateTask,
 } from './services/tasksApi'
-
-const userId = 'demo-user'
 
 type DeleteConfirmation =
   | { kind: 'task'; todoId: string; title: string }
@@ -28,6 +37,11 @@ type DeleteConfirmation =
 
 function App() {
   const [todos, setTodos] = useState<Todo[]>([])
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(getSyncStatus())
+  const [syncToast, setSyncToast] = useState<{
+    kind: 'error' | 'offline' | 'syncing' | 'success'
+    message: string
+  } | null>(null)
   const [selectedTodoId, setSelectedTodoId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -53,39 +67,57 @@ function App() {
   const closingTodoIdsRef = useRef(new Set<string>())
   const closingChildTodoIdsRef = useRef(new Set<string>())
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const hasHydratedRef = useRef(false)
+  const syncToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const previousSyncStatusRef = useRef<SyncStatus | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
 
     async function loadTodos() {
+      let hasLocalSnapshot = false
       try {
-        const response = await fetch(
-          `/api/tasks?userId=${encodeURIComponent(userId)}`,
-          { signal: controller.signal },
-        )
-        if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`)
+        const localTodos = await loadTaskSnapshot()
+        hasHydratedRef.current = true
+        if (localTodos) {
+          hasLocalSnapshot = true
+          setTodos(localTodos)
+          setSelectedTodoId(
+            localTodos.find((todo) => !todo.isClosed)?.id ?? '',
+          )
         }
 
-        const responseTodos: Todo[] = await response.json()
-        const loadedTodos = responseTodos.map((todo) => ({
-          ...todo,
-          children: (todo.children ?? []).map((child) => ({
-            ...child,
-            isClosed: child.isClosed ?? false,
-          })),
-        }))
-        setTodos(loadedTodos)
-        setSelectedTodoId(
-          loadedTodos.find((todo) => !todo.isClosed)?.id ?? '',
-        )
+        await refreshSyncStatus()
+        if (navigator.onLine) {
+          await syncPendingRequests()
+          if ((await getPendingRequestCount()) === 0) {
+            const responseTodos = await loadTasks(controller.signal)
+            const loadedTodos = responseTodos.map((todo) => ({
+              ...todo,
+              children: (todo.children ?? []).map((child) => ({
+                ...child,
+                isClosed: child.isClosed ?? false,
+              })),
+            }))
+            setTodos(loadedTodos)
+            setSelectedTodoId(
+              loadedTodos.find((todo) => !todo.isClosed)?.id ?? '',
+            )
+          }
+        } else if (!hasLocalSnapshot) {
+          setLoadError('No saved tasks are available while offline.')
+        }
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           return
         }
-        setLoadError(
-          error instanceof Error ? error.message : 'An unknown error occurred',
-        )
+        if (!hasLocalSnapshot) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : 'An unknown error occurred',
+          )
+        }
       } finally {
         if (!controller.signal.aborted) {
           setIsLoading(false)
@@ -96,6 +128,94 @@ function App() {
     void loadTodos()
     return () => controller.abort()
   }, [])
+
+  useEffect(() => {
+    const unsubscribe = subscribeToSyncStatus(setSyncStatus)
+    void refreshSyncStatus().catch((error: unknown) => {
+      setTaskError(
+        error instanceof Error ? error.message : 'Unable to read sync status.',
+      )
+    })
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    const previousStatus = previousSyncStatusRef.current
+    previousSyncStatusRef.current = syncStatus
+
+    let toast: {
+      kind: 'error' | 'offline' | 'syncing' | 'success'
+      message: string
+    } | null = null
+
+    if (syncStatus.error) {
+      toast = {
+        kind: 'error',
+        message: `Sync issue: ${syncStatus.error}`,
+      }
+    } else if (!syncStatus.online) {
+      toast = {
+        kind: 'offline',
+        message: 'Offline - changes are saved on this device.',
+      }
+    } else if (syncStatus.syncing) {
+      toast = {
+        kind: 'syncing',
+        message: `Syncing ${syncStatus.pendingCount} pending ${
+          syncStatus.pendingCount === 1 ? 'change' : 'changes'
+        }...`,
+      }
+    } else if (syncStatus.pendingCount > 0) {
+      toast = {
+        kind: 'offline',
+        message: `${syncStatus.pendingCount} ${
+          syncStatus.pendingCount === 1 ? 'change' : 'changes'
+        } waiting to sync.`,
+      }
+    } else if (
+      previousStatus &&
+      (previousStatus.syncing ||
+        previousStatus.pendingCount > 0 ||
+        previousStatus.error ||
+        !previousStatus.online)
+    ) {
+      toast = {
+        kind: 'success',
+        message: 'All changes synced.',
+      }
+    }
+
+    if (syncToastTimerRef.current) {
+      clearTimeout(syncToastTimerRef.current)
+    }
+
+    setSyncToast(toast)
+    if (toast) {
+      syncToastTimerRef.current = setTimeout(() => {
+        setSyncToast(null)
+        syncToastTimerRef.current = null
+      }, toast.kind === 'error' ? 6000 : 4000)
+    }
+
+    return () => {
+      if (syncToastTimerRef.current) {
+        clearTimeout(syncToastTimerRef.current)
+        syncToastTimerRef.current = null
+      }
+    }
+  }, [syncStatus])
+
+  useEffect(() => {
+    if (!hasHydratedRef.current) {
+      return
+    }
+
+    void saveTaskSnapshot(todos).catch((error: unknown) => {
+      setTaskError(
+        error instanceof Error ? error.message : 'Unable to save local tasks.',
+      )
+    })
+  }, [todos])
 
   const selectedTodo = todos.find(
     (todo) => todo.id === selectedTodoId && !todo.isClosed,
@@ -391,7 +511,7 @@ function App() {
 
     try {
       await saveQueueRef.current
-      const closedTodo = await closeTask(todoId)
+      const closedTodo = await closeTask(todoToClose)
 
       const openTodos = todos.filter((todo) => !todo.isClosed)
       const closedIndex = openTodos.findIndex((todo) => todo.id === todoId)
@@ -444,7 +564,7 @@ function App() {
 
     try {
       await saveQueueRef.current
-      const updatedParentTodo = await closeChildTask(parentTodoId, childTodoId)
+      const updatedParentTodo = await closeChildTask(parentTodo, childTodoId)
 
       setTodos((currentTodos) => {
         if (!updatedParentTodo.isClosed) {
@@ -618,6 +738,15 @@ function App() {
           />
         </Col>
       </Row>
+      {syncToast && (
+        <div
+          className={`sync-toast sync-toast-${syncToast.kind}`}
+          role={syncToast.kind === 'error' ? 'alert' : 'status'}
+          aria-live={syncToast.kind === 'error' ? 'assertive' : 'polite'}
+        >
+          {syncToast.message}
+        </div>
+      )}
       {deleteConfirmation && (
         <Modal
           show

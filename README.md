@@ -10,6 +10,18 @@ specification did not define whether completed work should be revisitable, so
 treating completion as final is an implementation assumption, not a stated
 requirement; confirm it if a reversible workflow is needed.
 
+## Offline behavior
+
+The client saves the task snapshot and pending API mutations in IndexedDB. Task
+and subtask changes can be made offline, survive a refresh, and are replayed in
+order when the browser reconnects. A non-blocking status message shows
+connectivity and sync errors. In production, a service worker caches the app
+shell and built assets so the client can reopen without a network connection.
+
+Offline data is local to the current browser. The API still uses an in-memory
+store, so server data is not durable across API restarts; this change does not
+add multi-device synchronization or conflict resolution.
+
 ## Follow-up notes
 
 ### Not done yet
