@@ -18,28 +18,20 @@ import {
   createTask,
   deleteTask,
   loadTasks,
-  reorderTasks,
   updateTask,
 } from './services/tasksApi'
 
-type DeleteConfirmation =
-  | { kind: 'task'; todoId: string; title: string }
-  | {
-      kind: 'subtask'
-      parentTodoId: string
-      childTodoId: string
-      title: string
-    }
+type DeleteConfirmation = { todoId: string; title: string }
 
 function normalizeTodos(todos: Todo[]): Todo[] {
   return todos.map((todo) => ({
     ...todo,
     deadlineDate: todo.deadlineDate ?? null,
-    children: (todo.children ?? []).map((child) => ({
-      ...child,
-      deadlineDate: child.deadlineDate ?? null,
-      children: child.children ?? [],
-      isClosed: child.isClosed ?? false,
+    children: (todo.children ?? []).map((subtask) => ({
+      ...subtask,
+      deadlineDate: subtask.deadlineDate ?? null,
+      children: subtask.children ?? [],
+      isClosed: subtask.isClosed ?? false,
     })),
   }))
 }
@@ -70,20 +62,9 @@ function App() {
     useState<DeleteConfirmation | null>(null)
   const [isDeletingConfirmation, setIsDeletingConfirmation] = useState(false)
   const [deletingTodoIds, setDeletingTodoIds] = useState<Set<string>>(new Set())
-  const [deletingChildTodoIds, setDeletingChildTodoIds] = useState<Set<string>>(
-    new Set(),
-  )
   const [closingTodoIds, setClosingTodoIds] = useState<Set<string>>(new Set())
-  const [closingChildTodoIds, setClosingChildTodoIds] = useState<Set<string>>(
-    new Set(),
-  )
-  const [addingSubtaskTodoIds, setAddingSubtaskTodoIds] = useState<Set<string>>(
-    new Set(),
-  )
   const deletingTodoIdsRef = useRef(new Set<string>())
-  const deletingChildTodoIdsRef = useRef(new Set<string>())
   const closingTodoIdsRef = useRef(new Set<string>())
-  const closingChildTodoIdsRef = useRef(new Set<string>())
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const hasHydratedRef = useRef(false)
   const syncToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -228,34 +209,6 @@ function App() {
     queueTaskSave(nextTodo)
   }
 
-  function updateChildTodo(
-    childTodoId: string,
-    field: 'title' | 'details',
-    value: string,
-  ) {
-    const parentTodo = todos.find((todo) => todo.id === selectedTodoId)
-    const childTodo = parentTodo?.children.find(
-      (child) => child.id === childTodoId,
-    )
-    if (!parentTodo || !childTodo) {
-      return
-    }
-
-    const nextChildTodo = { ...childTodo, [field]: value }
-    const nextParentTodo = {
-      ...parentTodo,
-      children: parentTodo.children.map((child) =>
-        child.id === childTodoId ? nextChildTodo : child,
-      ),
-    }
-    setTodos((currentTodos) =>
-      currentTodos.map((todo) =>
-        todo.id === selectedTodoId ? nextParentTodo : todo,
-      ),
-    )
-    queueSave(parentTodo.id, () => updateTask(nextChildTodo, parentTodo.id))
-  }
-
   function queueTaskSave(todo: Todo) {
     queueSave(todo.id, () => updateTask(todo))
   }
@@ -306,38 +259,6 @@ function App() {
     }
   }
 
-  async function addSubtask(todoId: string) {
-    if (addingSubtaskTodoIds.has(todoId)) {
-      return
-    }
-
-    setAddingSubtaskTodoIds((currentIds) =>
-      new Set(currentIds).add(todoId),
-    )
-    setTaskError(null)
-
-    try {
-      const createdChildTodo = await createTask(todoId)
-      setTodos((currentTodos) =>
-        currentTodos.map((todo) =>
-          todo.id === todoId
-            ? { ...todo, children: [createdChildTodo, ...todo.children] }
-            : todo,
-        ),
-      )
-    } catch (error) {
-      setTaskError(
-        error instanceof Error ? error.message : 'An unknown error occurred',
-      )
-    } finally {
-      setAddingSubtaskTodoIds((currentIds) => {
-        const nextIds = new Set(currentIds)
-        nextIds.delete(todoId)
-        return nextIds
-      })
-    }
-  }
-
   function removeTodo(todoId: string) {
     if (
       deletingTodoIdsRef.current.has(todoId) ||
@@ -352,34 +273,8 @@ function App() {
     }
 
     setDeleteConfirmation({
-      kind: 'task',
       todoId,
       title: todo.title || 'Untitled task',
-    })
-  }
-
-  function removeSubtask(parentTodoId: string, childTodoId: string) {
-    if (
-      deletingChildTodoIdsRef.current.has(childTodoId) ||
-      closingChildTodoIdsRef.current.has(childTodoId) ||
-      deletingTodoIdsRef.current.has(parentTodoId)
-    ) {
-      return
-    }
-
-    const parentTodo = todos.find((todo) => todo.id === parentTodoId)
-    const childTodo = parentTodo?.children.find(
-      (child) => child.id === childTodoId,
-    )
-    if (!parentTodo || parentTodo.isClosed || !childTodo || childTodo.isClosed) {
-      return
-    }
-
-    setDeleteConfirmation({
-      kind: 'subtask',
-      parentTodoId,
-      childTodoId,
-      title: childTodo.title || 'Untitled subtask',
     })
   }
 
@@ -389,85 +284,47 @@ function App() {
     }
 
     const confirmation = deleteConfirmation
-    if (confirmation.kind === 'task') {
-      if (
-        deletingTodoIdsRef.current.has(confirmation.todoId) ||
-        closingTodoIdsRef.current.has(confirmation.todoId)
-      ) {
-        setDeleteConfirmation(null)
-        return
-      }
-
-      deletingTodoIdsRef.current.add(confirmation.todoId)
-      setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
-    } else {
-      if (
-        deletingChildTodoIdsRef.current.has(confirmation.childTodoId) ||
-        closingChildTodoIdsRef.current.has(confirmation.childTodoId) ||
-        deletingTodoIdsRef.current.has(confirmation.parentTodoId) ||
-        closingTodoIdsRef.current.has(confirmation.parentTodoId)
-      ) {
-        setDeleteConfirmation(null)
-        return
-      }
-
-      deletingChildTodoIdsRef.current.add(confirmation.childTodoId)
-      setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
+    if (
+      deletingTodoIdsRef.current.has(confirmation.todoId) ||
+      closingTodoIdsRef.current.has(confirmation.todoId)
+    ) {
+      setDeleteConfirmation(null)
+      return
     }
 
+    deletingTodoIdsRef.current.add(confirmation.todoId)
+    setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
     setIsDeletingConfirmation(true)
     setTaskError(null)
 
     try {
       await saveQueueRef.current
+      await deleteTask(confirmation.todoId)
 
-      if (confirmation.kind === 'task') {
-        await deleteTask(confirmation.todoId)
+      const deletedIndex = todos.findIndex(
+        (todo) => todo.id === confirmation.todoId,
+      )
+      const remainingTodos = todos.filter(
+        (todo) => todo.id !== confirmation.todoId,
+      )
+      const fallbackTodoId =
+        remainingTodos[
+          Math.min(deletedIndex, remainingTodos.length - 1)
+        ]?.id ?? ''
 
-        const deletedIndex = todos.findIndex(
-          (todo) => todo.id === confirmation.todoId,
-        )
-        const remainingTodos = todos.filter(
-          (todo) => todo.id !== confirmation.todoId,
-        )
-        const fallbackTodoId =
-          remainingTodos[
-            Math.min(deletedIndex, remainingTodos.length - 1)
-          ]?.id ?? ''
-
-        setTodos((currentTodos) =>
-          currentTodos.filter((todo) => todo.id !== confirmation.todoId),
-        )
-        setSelectedTodoId((currentId) =>
-          currentId === confirmation.todoId ? fallbackTodoId : currentId,
-        )
-      } else {
-        await deleteTask(confirmation.childTodoId, confirmation.parentTodoId)
-        setTodos((currentTodos) =>
-          currentTodos.map((todo) =>
-            todo.id === confirmation.parentTodoId
-              ? {
-                  ...todo,
-                  children: todo.children.filter(
-                    (child) => child.id !== confirmation.childTodoId,
-                  ),
-                }
-              : todo,
-          ),
-        )
-      }
+      setTodos((currentTodos) =>
+        currentTodos.filter((todo) => todo.id !== confirmation.todoId),
+      )
+      setSelectedTodoId((currentId) =>
+        currentId === confirmation.todoId ? fallbackTodoId : currentId,
+      )
     } catch (error) {
       setTaskError(
         error instanceof Error ? error.message : 'An unknown error occurred',
       )
     } finally {
-      if (confirmation.kind === 'task') {
-        deletingTodoIdsRef.current.delete(confirmation.todoId)
-        setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
-      } else {
-        deletingChildTodoIdsRef.current.delete(confirmation.childTodoId)
-        setDeletingChildTodoIds(new Set(deletingChildTodoIdsRef.current))
-      }
+      deletingTodoIdsRef.current.delete(confirmation.todoId)
+      setDeletingTodoIds(new Set(deletingTodoIdsRef.current))
       setDeleteConfirmation(null)
       setIsDeletingConfirmation(false)
     }
@@ -529,79 +386,6 @@ function App() {
     }
   }
 
-  async function closeSubtask(parentTodoId: string, childTodoId: string) {
-    if (
-      closingChildTodoIdsRef.current.has(childTodoId) ||
-      deletingChildTodoIdsRef.current.has(childTodoId) ||
-      deletingTodoIdsRef.current.has(parentTodoId) ||
-      closingTodoIdsRef.current.has(parentTodoId)
-    ) {
-      return
-    }
-
-    const parentTodo = todos.find((todo) => todo.id === parentTodoId)
-    const childTodo = parentTodo?.children.find(
-      (child) => child.id === childTodoId && !child.isClosed,
-    )
-    if (!parentTodo || parentTodo.isClosed || !childTodo) {
-      return
-    }
-
-    closingChildTodoIdsRef.current.add(childTodoId)
-    setClosingChildTodoIds(new Set(closingChildTodoIdsRef.current))
-    setTaskError(null)
-
-    try {
-      await saveQueueRef.current
-      const closedChildTodo = await closeTask(childTodo, parentTodoId)
-      const children = [
-        ...parentTodo.children.filter(
-          (child) => !child.isClosed && child.id !== childTodoId,
-        ),
-        closedChildTodo,
-        ...parentTodo.children.filter((child) => child.isClosed),
-      ]
-      const updatedParentTodo: Todo = {
-        ...parentTodo,
-        children,
-        isClosed:
-          parentTodo.isClosed ||
-          (children.length > 0 && children.every((child) => child.isClosed)),
-      }
-
-      setTodos((currentTodos) => {
-        if (!updatedParentTodo.isClosed) {
-          return currentTodos.map((todo) =>
-            todo.id === parentTodoId ? updatedParentTodo : todo,
-          )
-        }
-
-        return [
-          ...currentTodos.filter(
-            (todo) => todo.id !== parentTodoId && !todo.isClosed,
-          ),
-          updatedParentTodo,
-          ...currentTodos.filter(
-            (todo) => todo.id !== parentTodoId && todo.isClosed,
-          ),
-        ]
-      })
-
-      if (updatedParentTodo.isClosed) {
-        setClosedTaskMessage(
-          `"${parentTodo.title || 'Untitled task'}" was closed because all subtasks are complete.`,
-        )
-      }
-    } catch (error) {
-      setTaskError(
-        error instanceof Error ? error.message : 'An unknown error occurred',
-      )
-    } finally {
-      closingChildTodoIdsRef.current.delete(childTodoId)
-      setClosingChildTodoIds(new Set(closingChildTodoIdsRef.current))
-    }
-  }
-
   function selectTodo(todoId: string) {
     setClosedTaskMessage(null)
     setSelectedTodoId(todoId)
@@ -644,53 +428,31 @@ function App() {
     })
   }
 
-  function reorderSubtasks(
-    parentTodoId: string,
-    draggedId: string,
-    targetId: string,
-    position: 'before' | 'after',
-  ) {
-    const parentTodo = todos.find((todo) => todo.id === parentTodoId)
-    if (!parentTodo) {
-      return
-    }
-
-    const openChildren = parentTodo.children.filter((child) => !child.isClosed)
-    const closedChildren = parentTodo.children.filter((child) => child.isClosed)
-    const fromIndex = openChildren.findIndex(
-      (child) => child.id === draggedId,
-    )
-    const targetIndex = openChildren.findIndex(
-      (child) => child.id === targetId,
-    )
-    if (fromIndex === -1 || targetIndex === -1 || fromIndex === targetIndex) {
-      return
-    }
-
-    const reorderedChildren = [...openChildren]
-    const [movedChild] = reorderedChildren.splice(fromIndex, 1)
-    if (!movedChild) {
-      return
-    }
-
-    const updatedTargetIndex = reorderedChildren.findIndex(
-      (child) => child.id === targetId,
-    )
-    const insertionIndex =
-      updatedTargetIndex + (position === 'after' ? 1 : 0)
-    reorderedChildren.splice(insertionIndex, 0, movedChild)
-
+  function updateSubtasksParent(updatedParentTodo: Todo) {
     setTodos((currentTodos) =>
       currentTodos.map((todo) =>
-        todo.id === parentTodoId
-          ? { ...todo, children: [...reorderedChildren, ...closedChildren] }
+        todo.id === updatedParentTodo.id
+          ? updatedParentTodo
           : todo,
       ),
     )
-    setTaskError(null)
-    queueSave(parentTodoId, () =>
-      reorderTasks(parentTodoId, reorderedChildren.map((child) => child.id)),
-    )
+  }
+
+  function closeSubtasksParent(updatedParentTodo: Todo, message: string) {
+    setTodos((currentTodos) => [
+      ...currentTodos.filter(
+        (todo) => todo.id !== updatedParentTodo.id && !todo.isClosed,
+      ),
+      updatedParentTodo,
+      ...currentTodos.filter(
+        (todo) => todo.id !== updatedParentTodo.id && todo.isClosed,
+      ),
+    ])
+    setClosedTaskMessage(message)
+  }
+
+  function waitForPendingSaves() {
+    return saveQueueRef.current
   }
 
   return (
@@ -719,22 +481,18 @@ function App() {
             today={today}
             closedTaskMessage={closedTaskMessage}
             onUpdateTodo={updateSelectedTodo}
-            onUpdateChildTodo={updateChildTodo}
-            onDeleteSubtask={removeSubtask}
-            onCloseSubtask={closeSubtask}
-            onAddSubtask={addSubtask}
-            onReorderSubtasks={reorderSubtasks}
+            onUpdateParentTodo={updateSubtasksParent}
+            onCloseParentTodo={closeSubtasksParent}
+            queueSave={queueSave}
+            waitForPendingSaves={waitForPendingSaves}
+            onTaskError={setTaskError}
             onDeleteTodo={removeTodo}
-            deletingChildTodoIds={deletingChildTodoIds}
-            closingChildTodoIds={closingChildTodoIds}
             isSaving={selectedTodo ? savingTodoIds.has(selectedTodo.id) : false}
             isDeleting={
               selectedTodo ? deletingTodoIds.has(selectedTodo.id) : false
             }
-            isAddingSubtask={
-              selectedTodo
-                ? addingSubtaskTodoIds.has(selectedTodo.id)
-                : false
+            isParentClosing={
+              selectedTodo ? closingTodoIds.has(selectedTodo.id) : false
             }
             taskError={taskError}
           />
@@ -761,7 +519,7 @@ function App() {
         >
           <Modal.Header closeButton={!isDeletingConfirmation}>
             <Modal.Title id="delete-confirmation-title">
-              Delete {deleteConfirmation.kind === 'subtask' ? 'subtask' : 'task'}?
+              Delete task?
             </Modal.Title>
           </Modal.Header>
           <Modal.Body>

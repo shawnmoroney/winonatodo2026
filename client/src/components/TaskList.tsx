@@ -72,7 +72,7 @@ function getSubtaskProgress(todo: Todo) {
     return null
   }
 
-  const completed = todo.children.filter((child) => child.isClosed).length
+  const completed = todo.children.filter((subtask) => subtask.isClosed).length
   const description = `${completed} ${completed === 1 ? 'subtask is' : 'subtasks are'} complete out of ${total}.`
 
   return { completed, total, description }

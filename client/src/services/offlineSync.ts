@@ -182,57 +182,6 @@ export async function enqueueRequest(request: Omit<PendingRequest, 'id'>) {
   }
 }
 
-function migrateLegacyTaskRequest(request: PendingRequest): PendingRequest {
-  const url = new URL(request.url, window.location.origin)
-  let body = request.body
-  let match = url.pathname.match(/^\/api\/tasks\/([^/]+)\/children\/reorder$/)
-
-  if (match) {
-    url.pathname = '/api/tasks/reorder'
-    url.searchParams.set('parentId', decodeURIComponent(match[1]!))
-    const reorderRequest = JSON.parse(body ?? '{}') as {
-      childIds?: string[]
-      taskIds?: string[]
-    }
-    body = JSON.stringify({
-      taskIds: reorderRequest.taskIds ?? reorderRequest.childIds,
-    })
-  } else {
-    match = url.pathname.match(
-      /^\/api\/tasks\/([^/]+)\/children\/([^/]+)\/close$/,
-    )
-    if (match) {
-      url.pathname = `/api/tasks/${match[2]}/close`
-      url.searchParams.set('parentId', decodeURIComponent(match[1]!))
-    } else {
-      match = url.pathname.match(/^\/api\/tasks\/([^/]+)\/children\/([^/]+)$/)
-      if (match) {
-        url.pathname = `/api/tasks/${match[2]}`
-        url.searchParams.set('parentId', decodeURIComponent(match[1]!))
-      } else {
-        match = url.pathname.match(/^\/api\/tasks\/([^/]+)\/children$/)
-        if (match) {
-          url.pathname = '/api/tasks'
-          url.searchParams.set('parentId', decodeURIComponent(match[1]!))
-          const childId = url.searchParams.get('childId')
-          if (childId !== null) {
-            url.searchParams.delete('childId')
-            url.searchParams.set('taskId', childId)
-          }
-        } else {
-          return request
-        }
-      }
-    }
-  }
-
-  return {
-    ...request,
-    url: `${url.pathname}${url.search}`,
-    body,
-  }
-}
-
 export function syncPendingRequests(): Promise<void> {
   if (syncPromise) {
     return syncPromise
@@ -254,22 +203,12 @@ export function syncPendingRequests(): Promise<void> {
           return
         }
 
-        const pending = migrateLegacyTaskRequest(queuedRequest)
-        if (pending.url !== queuedRequest.url || pending.body !== queuedRequest.body) {
-          await updateState((current) => ({
-            ...current,
-            requests: current.requests.map((request) =>
-              request.id === pending.id ? pending : request,
-            ),
-          }))
-        }
-
         let response: Response
         try {
-          response = await fetch(pending.url, {
-            method: pending.method,
-            headers: pending.headers,
-            body: pending.body,
+          response = await fetch(queuedRequest.url, {
+            method: queuedRequest.method,
+            headers: queuedRequest.headers,
+            body: queuedRequest.body,
           })
         } catch (error) {
           publishStatus({
@@ -282,12 +221,12 @@ export function syncPendingRequests(): Promise<void> {
         }
 
         const alreadyDeleted =
-          response.status === 404 && pending.method === 'DELETE'
+          response.status === 404 && queuedRequest.method === 'DELETE'
         if (response.status === 404 && !alreadyDeleted) {
           const nextState = await updateState((current) => ({
             ...current,
             requests: current.requests.filter(
-              (request) => request.id !== pending.id,
+              (request) => request.id !== queuedRequest.id,
             ),
           }))
           discardedNotFoundCount += 1
@@ -309,7 +248,7 @@ export function syncPendingRequests(): Promise<void> {
         const nextState = await updateState((current) => ({
           ...current,
           requests: current.requests.filter(
-            (request) => request.id !== pending.id,
+            (request) => request.id !== queuedRequest.id,
           ),
         }))
         publishStatus({ pendingCount: nextState.requests.length })
